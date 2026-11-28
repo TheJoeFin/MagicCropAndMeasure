@@ -13,6 +13,7 @@ The goal is to make the canvas the center of the app: find a command in the ribb
 | [02 - Extract the single-document editor](02-editor-extraction.md) | The existing shell running an independently hosted editor and explicit tools | 00 |
 | [03 - Establish document lifetime](03-document-lifetime.md) | Independent documents, history, async operations, and persistence | 02 |
 | [04 - Deliver the v2 workspace](04-workspace.md) | The ribbon, rail, document tabs, and movable panes behind a preview switch | 01 and 03 |
+| [Review fixes (V2-R)](review-fixes.md) | Crash, recovery, performance, and UX fixes from the 2026-11-28 review of the default-on workspace; P0 lands before V2-05-T1 | 04 implementation |
 | [05 - Harden, preview, and cut over](05-release.md) | Verified compatibility, real-world feedback, and a safe transition off the old shell | 04 |
 
 Read the [workspace design and architecture](workspace-design.md) before implementing a milestone. It defines what each surface owns, which state belongs to a document, and which contracts must survive the refresh.
