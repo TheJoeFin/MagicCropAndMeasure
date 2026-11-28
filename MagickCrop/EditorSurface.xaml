@@ -18,9 +18,6 @@
     mc:Ignorable="d">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <ControlTemplate x:Key="WorkspaceToolSections" TargetType="TabControl">
-            <ContentPresenter ContentSource="SelectedContent" />
-        </ControlTemplate>
         <Style x:Key="WorkspaceCanvas" TargetType="Grid">
             <Setter Property="Background" Value="#363636" />
             <Style.Triggers>
@@ -592,7 +589,6 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <StackPanel
-                        x:Name="LegacyEditorHeader"
                         Grid.Row="0"
                         MinWidth="200"
                         Orientation="Vertical">
@@ -669,12 +665,11 @@
                         </StackPanel>
                     </StackPanel>
                     <ScrollViewer
-                        x:Name="LegacyOptionsScroll"
                         Grid.Row="1"
                         HorizontalScrollBarVisibility="Disabled"
                         VerticalScrollBarVisibility="Auto">
                         <StackPanel MinWidth="200" Orientation="Vertical">
-                        <TextBlock x:Name="LegacyToolsHeader" Text="Tools" />
+                        <TextBlock Text="Tools" />
                         <TabControl x:Name="ToolCategories" ItemContainerStyle="{StaticResource NarrowTabHeaderStyle}" SelectionChanged="ToolsTabControl_SelectionChanged">
                             <TabItem x:Name="TransformTabItem">
                                 <TabItem.Header>
@@ -894,6 +889,7 @@
                                         Visibility="Collapsed">
                                         <StackPanel>
                                             <Slider
+                                                x:Name="ThresholdSlider"
                                                 Margin="0,2"
                                                 IsSnapToTickEnabled="True"
                                                 Maximum="255"
@@ -902,6 +898,7 @@
                                                 Value="{Binding ThresholdValue,
                                                                 Mode=TwoWay}" />
                                             <TextBlock
+                                                x:Name="ThresholdValueLabel"
                                                 HorizontalAlignment="Center"
                                                 FontSize="11"
                                                 Text="{Binding ThresholdValue,
@@ -911,6 +908,7 @@
                                                 HorizontalAlignment="Center"
                                                 Orientation="Horizontal">
                                                 <wpfui:Button
+                                                    x:Name="ApplyThresholdButton"
                                                     Margin="0,0,4,0"
                                                     Appearance="Primary"
                                                     Click="ApplyThresholdButton_Click"
@@ -919,7 +917,7 @@
                                                         <wpfui:SymbolIcon Symbol="Checkmark24" />
                                                     </wpfui:Button.Icon>
                                                 </wpfui:Button>
-                                                <wpfui:Button Click="CancelThresholdButton_Click" Content="Cancel">
+                                                <wpfui:Button x:Name="CancelThresholdButton" Click="CancelThresholdButton_Click" Content="Cancel">
                                                     <wpfui:Button.Icon>
                                                         <wpfui:SymbolIcon Symbol="Dismiss24" />
                                                     </wpfui:Button.Icon>
@@ -1389,7 +1387,6 @@
                                     </GroupBox>
 
                                     <TextBlock
-                                        x:Name="LegacyMeasurementHint"
                                         Margin="0,8"
                                         FontStyle="Italic"
                                         Text="Click and drag on the image to create measurements"

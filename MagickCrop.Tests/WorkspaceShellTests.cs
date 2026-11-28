@@ -1,4 +1,5 @@
 using AvalonDock.Layout;
+using MagickCrop.Helpers;
 using MagickCrop.Models.MeasurementControls;
 using MagickCrop.Services;
 using MagickCrop.Workspace;
@@ -105,6 +106,7 @@ public sealed class WorkspaceShellTests
                 await LayoutAsync();
                 Assert.IsTrue(shell.Welcome.IsVisible);
                 Assert.IsFalse(shell.ToolRail.IsEnabled);
+                Assert.IsFalse(shell.ToolOptionsRow.IsVisible);
                 Assert.IsNotEmpty(shell.Recents);
             }
             finally
@@ -135,6 +137,106 @@ public sealed class WorkspaceShellTests
 
             static IEnumerable<string> MenuActions(ItemsControl menu) => menu.Items.OfType<MenuItem>()
                 .SelectMany(item => item.CommandParameter is string action ? [action] : MenuActions(item));
+        });
+    }
+
+    [TestMethod]
+    public void ToolOptionsFollowTheActiveTabInOneCompactRow()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-ToolOptions-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            var settings = new AppSettingsService(scratch) { DefaultAspectRatioId = "original" };
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), settings);
+            var root = DetachShellRoot(shell);
+            root.Width = shell.MinWidth;
+            root.Height = shell.MinHeight;
+            using var source = new HwndSource(new HwndSourceParameters("Tool options strip", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                source.RootVisual = root;
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "calibration-v1.mcm")));
+                var first = shell.DockHost.Active!;
+                long revision = first.Session.Revision;
+                await LayoutAsync();
+
+                await shell.Run.ExecuteAsync("Perspective");
+                await LayoutAsync();
+                var surface = first.Surface;
+                Assert.AreEqual(shell.CommandBar.ActualHeight,
+                    shell.ToolOptionsRow.TranslatePoint(new Point(), root).Y, 1);
+                Assert.IsTrue(shell.ToolOptionsRow.ActualHeight <= 48, "The options strip should remain compact.");
+                Assert.AreSame(surface.WorkspaceOptions, shell.ToolOptionsHost.Content);
+                Assert.IsTrue(shell.ToolOptionsHost.IsAncestorOf(surface.AspectRatioPickerButton) && surface.AspectRatioPickerButton.IsVisible);
+                Assert.IsTrue(surface.DetectShapeButton.IsVisible && surface.AlsoCropAndScaleCheckBox.IsVisible);
+                Assert.IsTrue(surface.ApplyTransformButton.IsVisible && surface.CancelTransformButton.IsVisible);
+                Assert.IsTrue(surface.CancelTransformButton.TranslatePoint(new Point(surface.CancelTransformButton.ActualWidth, 0), root).X
+                    <= root.ActualWidth, "Cancel was clipped at the minimum window width.");
+                Assert.AreSame(shell.ShellDialogHost, EditorDialogs.GetHost(surface.AspectRatioPickerButton));
+                Assert.IsFalse(surface.BottomBorder.IsVisible);
+
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "legacy-defaults.mcm")));
+                var second = shell.DockHost.Active!;
+                await shell.Run.ExecuteAsync("MarkupPen");
+                await LayoutAsync();
+                Assert.AreSame(second.Surface.WorkspaceOptions, shell.ToolOptionsHost.Content);
+                Assert.IsTrue(second.Surface.MarkupSizeSlider.IsVisible);
+                Assert.IsFalse(surface.AspectRatioPickerButton.IsVisible);
+
+                shell.DockHost.Activate(first);
+                await LayoutAsync();
+                Assert.IsTrue(surface.ApplyTransformButton.IsVisible);
+                Assert.IsTrue(surface.HasWorkspaceTransform());
+                surface.CancelTransformButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                await LayoutAsync();
+                Assert.IsFalse(surface.HasWorkspaceTransform());
+                Assert.IsFalse(surface.ApplyTransformButton.IsVisible);
+                Assert.AreEqual(revision, first.Session.Revision);
+
+                await shell.Run.ExecuteAsync("Resize");
+                await LayoutAsync();
+                Assert.IsTrue(surface.WidthTextBox.IsVisible && surface.HeightTextBox.IsVisible);
+                Assert.IsTrue(surface.ApplyResizeButton.IsVisible && surface.CancelResizeButton.IsVisible);
+                Assert.AreEqual(surface.WidthTextBox.TranslatePoint(new Point(), root).Y,
+                    surface.HeightTextBox.TranslatePoint(new Point(), root).Y, 1);
+                var overlayOptions = VisualDescendants(shell.ToolOptionsHost).OfType<ToggleButton>()
+                    .Single(button => AutomationProperties.GetName(button) == "Scale overlays");
+                overlayOptions.IsChecked = true;
+                await LayoutAsync();
+                Assert.IsTrue(surface.ResizeScaleMeasurementsCheckBox.IsVisible);
+                Assert.IsTrue(surface.ResizeScaleMarkupsCheckBox.IsVisible);
+
+                shell.DockHost.Activate(second);
+                await LayoutAsync();
+                Assert.IsFalse(overlayOptions.IsChecked);
+                Assert.IsFalse(surface.ResizeScaleMeasurementsCheckBox.IsVisible);
+            }
+            finally
+            {
+                source.RootVisual = null;
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+
+            async Task LayoutAsync()
+            {
+                root.UpdateLayout();
+                await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+            }
+
+            static IEnumerable<DependencyObject> VisualDescendants(DependencyObject parent)
+            {
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                {
+                    var child = VisualTreeHelper.GetChild(parent, i);
+                    yield return child;
+                    foreach (var descendant in VisualDescendants(child))
+                        yield return descendant;
+                }
+            }
         });
     }
 
@@ -209,7 +311,6 @@ public sealed class WorkspaceShellTests
                 Assert.IsNull(surface.MainGrid.ContextMenu, "The old canvas controls can still be enabled from the canvas.");
                 foreach (var (id, view) in new (string, FrameworkElement?)[]
                 {
-                    ("tool-options", surface.BottomBorder),
                     ("measurements", surface.WorkspaceMeasurements),
                     ("navigator", surface.WorkspaceNavigator),
                     ("histogram", surface.WorkspaceHistogram)
@@ -554,7 +655,7 @@ public sealed class WorkspaceShellTests
                 var second = dock.Active!;
                 var group = (LayoutDocumentPane)Documents()[0].Parent;
                 group.MoveChild(1, 0);
-                var inspector = Pane("tool-options");
+                var inspector = Pane("navigator");
                 var previous = (ILayoutGroup)inspector.Parent;
                 ((ILayoutPreviousContainer)inspector).PreviousContainer = previous;
                 inspector.PreviousContainerIndex = previous.IndexOfChild(inspector);
@@ -567,6 +668,13 @@ public sealed class WorkspaceShellTests
                     Children = { new LayoutAnchorablePane { Children = { inspector } } }
                 };
                 shell.Dock.Layout.FloatingWindows.Add(new LayoutAnchorableFloatingWindow { RootPanel = floatingGroup });
+                shell.Dock.Layout.FloatingWindows.Add(new LayoutAnchorableFloatingWindow
+                {
+                    RootPanel = new LayoutAnchorablePaneGroup
+                    {
+                        Children = { new LayoutAnchorablePane { Children = { new LayoutAnchorable { ContentId = "tool-options", Title = "Options" } } } }
+                    }
+                });
                 inspector.IsActive = true;
                 Assert.AreSame(second, dock.Active);
                 Pane("measurements").Hide();
@@ -578,22 +686,20 @@ public sealed class WorkspaceShellTests
                 xml.Descendants("LayoutDocumentPane").Single()
                     .Add(new XElement("LayoutDocument", new XAttribute("ContentId", "stale-document")));
                 var navigator = xml.Descendants("LayoutAnchorable").Single(item => (string?)item.Attribute("ContentId") == "navigator");
-                navigator.SetAttributeValue("ContentId", "retired-pane");
-                var toolOptions = xml.Descendants("LayoutAnchorable").Single(item => (string?)item.Attribute("ContentId") == "tool-options");
-                toolOptions.AddAfterSelf(new XElement(toolOptions));
-                var floatXml = xml.Descendants("LayoutAnchorableFloatingWindow").Single().Element("LayoutAnchorablePaneGroup")!;
+                navigator.AddAfterSelf(new XElement(navigator));
+                var floatXml = navigator.Ancestors("LayoutAnchorablePaneGroup").First();
                 floatXml.SetAttributeValue("FloatingWidth", "NaN");
                 xml.Save(storage.LayoutPath);
 
                 shell.RestoreLayout();
                 Assert.AreSame(second, dock.Active);
                 CollectionAssert.AreEqual(new[] { second, first }, Documents().Select(doc => doc.Content).ToArray());
-                Assert.AreSame(dock.Panes.Single(pane => pane.Id == "tool-options"), Pane("tool-options").Content);
-                Assert.IsTrue(Pane("tool-options").IsFloating);
+                Assert.AreSame(dock.Panes.Single(pane => pane.Id == "navigator"), Pane("navigator").Content);
+                Assert.IsTrue(Pane("navigator").IsFloating);
                 Assert.IsTrue(Pane("measurements").IsHidden);
                 Assert.IsTrue(Pane("histogram").IsAutoHidden);
                 Assert.IsInstanceOfType<LayoutAnchorablePane>(Pane("navigator").Parent);
-                Assert.HasCount(4, shell.Dock.Layout.Descendents().OfType<LayoutAnchorable>());
+                Assert.HasCount(3, shell.Dock.Layout.Descendents().OfType<LayoutAnchorable>());
                 var restored = ((LayoutAnchorableFloatingWindow)shell.Dock.Layout.FloatingWindows.Single()).RootPanel;
                 Assert.IsTrue(restored.FloatingLeft < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth);
                 Assert.IsTrue(restored.FloatingTop < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight);
@@ -603,7 +709,7 @@ public sealed class WorkspaceShellTests
                 File.WriteAllText(storage.LayoutPath, malformed);
                 shell.RestoreLayout();
                 Assert.AreSame(second, dock.Active);
-                Assert.IsFalse(Pane("tool-options").IsFloating);
+                Assert.IsFalse(Pane("navigator").IsFloating);
                 Assert.IsFalse(Pane("measurements").IsHidden);
                 CollectionAssert.AreEqual(new[] { second, first }, Documents().Select(doc => doc.Content).ToArray());
                 shell.Dock.ActiveContent = null;

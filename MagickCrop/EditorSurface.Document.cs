@@ -229,6 +229,8 @@ public partial class EditorSurface
         bool acceptsInput = !ViewModel.IsBusy && !workspaceClosePending;
         MainGrid.IsHitTestVisible = acceptsInput;
         BottomPane.IsEnabled = acceptsInput;
+        if (WorkspaceOptions is { } options)
+            options.IsEnabled = acceptsInput;
         if (WorkspaceMeasurements is { } measurements)
             measurements.IsEnabled = acceptsInput;
     }

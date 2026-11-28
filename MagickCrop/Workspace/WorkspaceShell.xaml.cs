@@ -28,7 +28,6 @@ public partial class WorkspaceShell : FluentWindow
     private readonly AppSettingsService appSettings;
     private readonly Dictionary<EditorDocumentSession, WorkspaceTab> tabs = [];
     private readonly WorkspaceDockHost dockHost;
-    private readonly WorkspacePane toolOptions = new("tool-options", "Options");
     private readonly WorkspacePane measurements = new("measurements", "Measure");
     private readonly WorkspacePane navigator = new("navigator", "Navigator");
     private readonly WorkspacePane histogram = new("histogram", "Histogram");
@@ -57,7 +56,7 @@ public partial class WorkspaceShell : FluentWindow
         EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
         AddInputHost(this);
 
-        dockHost = new(Dock, [measurements, toolOptions, navigator, histogram]);
+        dockHost = new(Dock, [measurements, navigator, histogram]);
         dockHost.ActiveChanged += OnActiveChanged;
         dockHost.CloseRequested += tab => Dispatcher.InvokeAsync(() => CloseTabsAsync([tab]));
         Dock.LayoutFloatingWindowControlCreated += (_, _) => Dispatcher.InvokeAsync(BindFloatingHosts);
@@ -106,7 +105,7 @@ public partial class WorkspaceShell : FluentWindow
                     await editor.LoadDocumentAsync(target, input, project, recovery: kind == WorkspaceOpenKind.Recovery);
                     if (kind == WorkspaceOpenKind.TemporaryImage)
                         editor.ViewModel.OriginalFilePath = target.Snapshot.ImagePath;
-                    editor.PrepareWorkspaceOptions();
+                    editor.PrepareWorkspaceViews();
                     var tab = new WorkspaceTab(target, editor);
                     tabs.Add(target, tab);
                     target.PropertyChanged += OnSessionChanged;
@@ -194,9 +193,6 @@ public partial class WorkspaceShell : FluentWindow
                 case WorkspaceAction.CloseAll:
                     await CloseTabsAsync(dockHost.Tabs.ToArray());
                     break;
-                case WorkspaceAction.ToolOptions:
-                    dockHost.ShowPane(toolOptions.Id);
-                    break;
                 case WorkspaceAction.Navigator:
                     dockHost.ShowPane(navigator.Id);
                     break;
@@ -215,9 +211,6 @@ public partial class WorkspaceShell : FluentWindow
                     Report("Default pane layout restored.");
                     break;
                 default:
-                    if (action == WorkspaceAction.MeasureOptions || EditorSurface.IsTransformTool(action) ||
-                        EditorSurface.NeedsImageOptions(action) || EditorSurface.NeedsMarkupOptions(action))
-                        dockHost.ShowPane(toolOptions.Id);
                     if (action == WorkspaceAction.Threshold)
                         dockHost.ShowPane(histogram.Id);
                     if (action == WorkspaceAction.MeasureInk)
@@ -237,7 +230,7 @@ public partial class WorkspaceShell : FluentWindow
     {
         if (!Enum.TryParse(parameter, out WorkspaceAction action) || checkingClose || finishingClose)
             return false;
-        if (action is WorkspaceAction.Open or WorkspaceAction.Paste or WorkspaceAction.Sample or WorkspaceAction.ToolOptions
+        if (action is WorkspaceAction.Open or WorkspaceAction.Paste or WorkspaceAction.Sample
             or WorkspaceAction.Navigator or WorkspaceAction.Measurements or WorkspaceAction.Histogram
             or WorkspaceAction.SaveLayout or WorkspaceAction.ResetLayout)
             return true;
@@ -427,7 +420,8 @@ public partial class WorkspaceShell : FluentWindow
         }
         activeTab = next;
         next?.Surface.RefreshWorkspaceHandleBounds();
-        toolOptions.View.Show(next?.Surface.BottomBorder);
+        ToolOptionsHost.Content = next?.Surface.WorkspaceOptions;
+        ToolOptionsRow.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
         measurements.View.Show(next?.Surface.WorkspaceMeasurements);
         navigator.View.Show(next?.Surface.WorkspaceNavigator);
         histogram.View.Show(next?.Surface.WorkspaceHistogram);
@@ -476,6 +470,7 @@ public partial class WorkspaceShell : FluentWindow
         {
             var size = tab.Surface.ViewModel.ActualImageSize;
             var tool = tab.Surface.WorkspaceActiveTool;
+            tab.Surface.UpdateWorkspaceOptionTitle(tool);
             var snapshot = tab.Session.Snapshot;
             string calibration = snapshot.Scale == 1 && string.Equals(snapshot.Units, "pixels", StringComparison.OrdinalIgnoreCase)
                 ? "Pixel units" : $"{snapshot.Scale:G4} {snapshot.Units}/px";

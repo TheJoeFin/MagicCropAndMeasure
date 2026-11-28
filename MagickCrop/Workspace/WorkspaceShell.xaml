@@ -103,7 +103,6 @@
                             <MenuItem x:Name="AllowOutsideHandles" Header="Allow handles outside image"
                                       IsCheckable="True" Command="{Binding Run}" CommandParameter="ToggleAllowOutside" />
                             <Separator />
-                            <MenuItem Header="Tool options" Icon="{ui:SymbolIcon Settings24}" Command="{Binding Run}" CommandParameter="ToolOptions" />
                             <MenuItem Header="Measurements" Icon="{ui:SymbolIcon Ruler24}" Command="{Binding Run}" CommandParameter="Measurements" />
                             <MenuItem Header="Navigator" Icon="{ui:SymbolIcon Navigation24}" Command="{Binding Run}" CommandParameter="Navigator" />
                             <MenuItem Header="Histogram" Icon="{ui:SymbolIcon DataHistogram24}" Command="{Binding Run}" CommandParameter="Histogram" />
@@ -130,6 +129,10 @@
                                    Command="{Binding Run}" CommandParameter="Redo" />
                     </StackPanel>
                 </StackPanel>
+            </Border>
+            <Border x:Name="ToolOptionsRow" DockPanel.Dock="Top" Padding="6,1" MinHeight="31" Visibility="Collapsed"
+                    BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                <ContentPresenter x:Name="ToolOptionsHost" AutomationProperties.Name="Active tool options" />
             </Border>
             <Border DockPanel.Dock="Bottom" Padding="7,3" MinHeight="23"
                     BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">

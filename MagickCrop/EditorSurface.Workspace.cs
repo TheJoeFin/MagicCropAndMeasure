@@ -29,53 +29,16 @@ public partial class EditorSurface
     private readonly TextBlock measurementDetails = new() { TextWrapping = TextWrapping.Wrap };
     private UIElement? inspectedMeasurement;
 
-    internal FrameworkElement PrepareWorkspaceOptions()
+    internal void PrepareWorkspaceViews()
     {
         DetachFromPanel(BottomBorder);
-        AdoptEditorResources(BottomBorder);
-        BottomBorder.Visibility = Visibility.Visible;
-        BottomBorder.Padding = new Thickness(6);
-        BottomPane.RowDefinitions[0].Height = GridLength.Auto;
-        if (LegacyOptionsScroll.Content is UIElement optionsBody && LegacyOptionsScroll.Parent is Grid optionsGrid)
-        {
-            LegacyOptionsScroll.Content = null;
-            optionsGrid.Children.Remove(LegacyOptionsScroll);
-            Grid.SetRow(optionsBody, 1);
-            optionsGrid.Children.Add(optionsBody);
-        }
-        BottomBorder.Child = null;
-        BottomBorder.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = BottomPane };
-        LegacyEditorHeader.Visibility = Visibility.Collapsed;
-        LegacyToolsHeader.Visibility = Visibility.Collapsed;
-        LegacyMeasurementHint.Visibility = Visibility.Collapsed;
-        SaveAndOpenDestFolderPanel.Visibility = Visibility.Collapsed;
-        ToolCategories.Template = (ControlTemplate)Resources["WorkspaceToolSections"];
-        foreach (var section in new[] { TransformTabItem, EditImageTabItem })
-        {
-            if (section.Content is Panel options)
-                foreach (var command in options.Children.OfType<FrameworkElement>()
-                    .Where(item => item is MenuItem or Separator).ToArray())
-                    options.Children.Remove(command);
-        }
-        if (WhitePointPickerToggle.Parent is Panel pickers && pickers.Parent is GroupBox pickerGroup)
-            pickerGroup.Visibility = Visibility.Collapsed;
-        if (MeasureToolsPanel.Parent is GroupBox measurementToolsGroup)
-            measurementToolsGroup.Visibility = Visibility.Collapsed;
-        foreach (var button in AllToolToggles())
-            button.Visibility = Visibility.Collapsed;
-
-        MeasurementButtonPanel.Visibility = Visibility.Collapsed;
         PrepareWorkspaceMeasurements();
         RefreshWorkspaceMeasurementDetails();
         PrepareWorkspaceHistogram();
-        PrepareWorkspaceMarkup();
         PrepareWorkspaceNavigator();
+        PrepareWorkspaceOptions();
 
-        ToolCategories.SelectedItem = MeasureTabItem;
         SetOverlayEditing(measure: true, markup: false, construction: true);
-        BottomBorder.AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler(OnWorkspaceMouseUp), handledEventsToo: true);
-        BottomBorder.AddHandler(Keyboard.PreviewKeyUpEvent, new KeyEventHandler(OnWorkspaceKeyUp), handledEventsToo: true);
-        return BottomBorder;
     }
 
     private void PrepareWorkspaceMeasurements()
@@ -83,7 +46,6 @@ public partial class EditorSurface
         DetachFromPanel(SetImageScaleButton);
         DetachFromPanel(ScaleInput);
         DetachFromPanel(MeasurementUnits);
-        DetachFromPanel(DrawingOptionsPanel);
 
         SetImageScaleButton.Width = 28;
         SetImageScaleButton.Height = 26;
@@ -105,7 +67,7 @@ public partial class EditorSurface
         var body = new StackPanel
         {
             Margin = new Thickness(6),
-            Children = { measurementSummary, measurementDetails, calibrationHeader, fields, DrawingOptionsPanel }
+            Children = { measurementSummary, measurementDetails, calibrationHeader, fields }
         };
         measurementDetails.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         AdoptEditorResources(body);
@@ -219,8 +181,7 @@ public partial class EditorSurface
             DeactivateAllMarkupTools();
             if (!construction)
                 CancelWorkspaceTransforms();
-            if (!construction || !HasWorkspaceTransform())
-                ToolCategories.SelectedItem = MeasureTabItem;
+            ShowWorkspaceOptions(construction ? OptionContext.Construction : OptionContext.None);
             SetOverlayEditing(measure: true, markup: false, construction: true);
             tool.IsChecked = true;
             return;
@@ -234,7 +195,7 @@ public partial class EditorSurface
             LocalAdjustmentCheckBox.IsChecked = false;
             DeactivateAllMarkupTools();
             UncheckAllBut();
-            ToolCategories.SelectedItem = TransformTabItem;
+            ShowWorkspaceOptions(OptionContext.None);
             SetOverlayEditing(measure: false, markup: false, construction: true);
         }
         else if (action is WorkspaceAction.RotateClockwise or WorkspaceAction.RotateCounterclockwise or
@@ -257,13 +218,14 @@ public partial class EditorSurface
                 LocalAdjustmentCheckBox.IsChecked = false;
                 DeactivateAllMarkupTools();
                 UncheckAllBut();
+                ShowWorkspaceOptions(OptionContext.None);
                 SetOverlayEditing(measure: true, markup: false, construction: true);
                 break;
             case WorkspaceAction.Calibration:
                 await SetImageScaleAsync(source);
                 break;
             case WorkspaceAction.MeasureOptions:
-                ToolCategories.SelectedItem = MeasureTabItem;
+                ShowWorkspaceOptions(OptionContext.Construction);
                 break;
             case WorkspaceAction.HideMeasurements:
                 HideMeasurementsToggle.IsChecked = HideMeasurementsToggle.IsChecked != true;
@@ -335,7 +297,7 @@ public partial class EditorSurface
         }
     }
 
-    internal static bool IsTransformTool(WorkspaceAction action) => action is WorkspaceAction.Crop or WorkspaceAction.Resize
+    private static bool IsTransformTool(WorkspaceAction action) => action is WorkspaceAction.Crop or WorkspaceAction.Resize
         or WorkspaceAction.Perspective or WorkspaceAction.TriFold or WorkspaceAction.UnWarp or WorkspaceAction.EdgeCorrection
         or WorkspaceAction.GridStraighten or WorkspaceAction.PreciseRotate;
 
@@ -354,7 +316,8 @@ public partial class EditorSurface
         }
         bool toolWasActive = HasWorkspaceTransform() || activeCanvasTool != CanvasTool.None || markupEditing ||
             isObjectEraseMode || isWhitePointPickerMode || isBlackPointPickerMode ||
-            ThresholdPanel.Visibility == Visibility.Visible || LocalAdjustmentCheckBox.IsChecked == true;
+            ThresholdPanel.Visibility == Visibility.Visible || LocalAdjustmentCheckBox.IsChecked == true ||
+            workspaceOptionContext != OptionContext.None;
         if (!toolWasActive)
             return false;
         CancelWorkspaceGesture();
@@ -363,6 +326,7 @@ public partial class EditorSurface
         LocalAdjustmentCheckBox.IsChecked = false;
         DeactivateAllMarkupTools();
         UncheckAllBut();
+        ShowWorkspaceOptions(OptionContext.None);
         SetOverlayEditing(measure: true, markup: false, construction: true);
         ReportWorkspaceViewport();
         return true;
@@ -473,6 +437,7 @@ public partial class EditorSurface
         _ when isObjectEraseMode => (WorkspaceAction.ObjectErase, "Object erase"),
         _ when isWhitePointPickerMode => (WorkspaceAction.WhitePicker, "White point"),
         _ when isBlackPointPickerMode => (WorkspaceAction.BlackPicker, "Black point"),
+        _ when ThresholdPanel.Visibility == Visibility.Visible => (WorkspaceAction.Threshold, "Threshold"),
         _ when LocalAdjustmentCheckBox.IsChecked == true => (WorkspaceAction.LocalArea, "Local area"),
         _ => (WorkspaceAction.Pan, "Pan")
     };

@@ -25,7 +25,7 @@ public partial class EditorSurface
         };
     }
 
-    internal static bool NeedsImageOptions(WorkspaceAction action) => action is WorkspaceAction.ImageOptions or
+    private static bool NeedsImageOptions(WorkspaceAction action) => action is WorkspaceAction.ImageOptions or
         WorkspaceAction.Threshold or WorkspaceAction.LocalArea or WorkspaceAction.WhitePicker or WorkspaceAction.BlackPicker
         or WorkspaceAction.ObjectErase;
 
@@ -70,7 +70,7 @@ public partial class EditorSurface
         if (!NeedsImageOptions(action))
             return false;
 
-        ToolCategories.SelectedItem = EditImageTabItem;
+        ShowWorkspaceOptions(OptionContext.Image);
         if (action == WorkspaceAction.ImageOptions)
             return true;
 

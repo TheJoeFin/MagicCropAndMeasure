@@ -8,12 +8,13 @@
 +----------------------------------------------------------------------+
 | Title bar                                                            |
 | File Transform Image Measure Markup View  Open Save Export Undo Redo  |
+| Active tool options                                  Apply   Cancel |
 +--------+------------------------------------------+------------------+
-| Tool   | Photo A*     Plan B.mcm     Scan C        | Options          |
+| Tool   | Photo A*     Plan B.mcm     Scan C        | Measurements     |
 | rail   +------------------------------------------+                  |
 |        |             Image + overlays             +------------------+
-|        |                                          | Measurements /   |
-|        |                                          | Navigator        |
+|        |                                          | Navigator /      |
+|        |                                          | Histogram        |
 +--------+------------------------------------------+------------------+
 | Image dimensions | cursor position | calibration | zoom | progress  |
 +----------------------------------------------------------------------+
@@ -30,10 +31,11 @@
 | **View menu** | Fit/actual size, pane visibility, and Reset Workspace. |
 | **Left tool rail** | Select/Pan, crop and perspective handles, measurement and construction tools, pen/highlighter, shape/text, and region or point pickers. Use grouped flyouts for less common tools rather than a long column of buttons. |
 | **Document area** | One image or project per tab, with title, dirty indicator, and reorderable tabs. Show the existing welcome and recents experience when no document is open. |
-| **Right-side panes** | Group the active tool's options, measurements (calibration and selection), Navigator, and Histogram in one dock by default. |
+| **Tool options strip** | Show the current editor's tool controls under the command bar. Keep Apply and Cancel in view and put larger choices in flyouts. |
+| **Right-side panes** | Group measurements (calibration and selection), Navigator, and Histogram in one dock by default. |
 | **Status bar** | Image dimensions, pointer coordinates, scale/units, zoom, and operation progress. |
 
-The command bar and icon rail are fixed shell chrome. AvalonDock manages the central documents and movable panes. Users can resize panes, tab-group them, float them, auto-hide them, or redock them to another edge. At narrow widths, use pane auto-hide for more canvas space. Provide keyboard access, accessible names, visible focus, useful tooltips, and high-contrast behavior.
+The command bar, tool options strip, and icon rail are fixed shell chrome. AvalonDock manages the central documents and movable panes. Users can resize panes, tab-group them, float them, auto-hide them, or redock them to another edge. At narrow widths, use pane auto-hide for more canvas space. Provide keyboard access, accessible names, visible focus, useful tooltips, and high-contrast behavior.
 
 ## Current dependencies that drive the order
 
@@ -52,7 +54,7 @@ Names are provisional. Establish the boundaries inside the current project befor
 
 | Component | Owns | Does not own |
 |---|---|---|
-| `WorkspaceShell` and `WorkspaceViewModel` | Command bar, rail, status bar, welcome screen, open sessions, active document, and application commands | Canvas gestures, project serialization, or image mutation |
+| `WorkspaceShell` and `WorkspaceViewModel` | Command bar, tool options host, rail, status bar, welcome screen, open sessions, active document, and application commands | Canvas gestures, project serialization, or image mutation |
 | `AvalonDockHost` | Dock item mapping and activation/close bridging; pane registry, layout persistence integration, and theme | Authoritative active document, dirty state, or whether a project may close |
 | `EditorDocumentSession` | Session ID, project/path identity, document and image revisions, image references, calibration, committed overlays, history, save checkpoints, and operation lifetime | Named XAML controls, a docking manager, or a host window |
 | `EditorSurface` | WPF image, ink and overlay layers, viewport rendering, coordinate projection, hit-testing, input capture, and adorners | Save dialogs, file format, or another document's state |

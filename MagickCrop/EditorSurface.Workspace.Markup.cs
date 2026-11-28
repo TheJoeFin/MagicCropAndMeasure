@@ -10,24 +10,6 @@ public partial class EditorSurface
 {
     private MarkupTextControl? workspaceMarkupTextDraft;
 
-    private void PrepareWorkspaceMarkup()
-    {
-        if (MarkupToolsPanel.Parent is GroupBox drawingTools)
-            drawingTools.Visibility = Visibility.Collapsed;
-        if (MarkupShapeToolsPanel.Parent is GroupBox shapeTools)
-            shapeTools.Visibility = Visibility.Collapsed;
-        CleanWhiteboardButton.Visibility = Visibility.Collapsed;
-        FillHollowStrokesButton.Visibility = Visibility.Collapsed;
-        ConvertToInkButton.Visibility = Visibility.Collapsed;
-        ClearMarkupButton.Visibility = Visibility.Collapsed;
-        HideMarkupToggle.Visibility = Visibility.Collapsed;
-    }
-
-    internal static bool NeedsMarkupOptions(WorkspaceAction action) => action is WorkspaceAction.MarkupStyle or
-        WorkspaceAction.MarkupSelect or WorkspaceAction.MarkupSelectAll or WorkspaceAction.MarkupPen or
-        WorkspaceAction.MarkupHighlighter or WorkspaceAction.MarkupEraser or WorkspaceAction.MarkupLine or
-        WorkspaceAction.MarkupArrow or WorkspaceAction.MarkupRectangle or WorkspaceAction.MarkupEllipse or WorkspaceAction.MarkupText;
-
     private async Task<bool> TryRunWorkspaceMarkupActionAsync(WorkspaceAction action)
     {
         ToggleButton? tool = action switch
@@ -50,7 +32,7 @@ public partial class EditorSurface
             CancelWorkspaceTransforms();
             CancelWorkspacePickers();
             UncheckAllBut();
-            ToolCategories.SelectedItem = MarkupTabItem;
+            ShowWorkspaceOptions(OptionContext.Markup);
             HideMarkupToggle.IsChecked = false;
             SetOverlayEditing(measure: false, markup: true, construction: false);
             tool.IsChecked = true;
@@ -62,7 +44,7 @@ public partial class EditorSurface
         switch (action)
         {
             case WorkspaceAction.MarkupStyle:
-                ToolCategories.SelectedItem = MarkupTabItem;
+                ShowWorkspaceOptions(OptionContext.Markup);
                 break;
             case WorkspaceAction.MarkupDelete:
                 CommitPendingMarkupTextEdit();
