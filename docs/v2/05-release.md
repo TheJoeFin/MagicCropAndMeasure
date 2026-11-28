@@ -34,4 +34,4 @@
 
 No known data-loss or cross-document bugs. Existing projects, recents, and settings survive an update. Core tools are discoverable and usable by keyboard, standard input paths remain intact, and published builds pass the supported platform checks. Preview issues have been resolved or explicitly accepted with evidence. Keep the opt-out until that gate is met; don't maintain two shells indefinitely. Milestone 05 is complete only after V2-05-T3 passes on the build without the legacy shell.
 
-**Handoff:** Not started. Record artifacts and architectures tested, compatibility and preview evidence, remaining accepted issues, and the default-on/legacy retirement decisions here.
+**Handoff:** The workspace is enabled by default in the local build at the user's request. The [legacy opt-out](04-workspace.md#handoff) remains available. This is not a release sign-off: the installed-build, compatibility, desktop, and legacy retirement checks are still open.

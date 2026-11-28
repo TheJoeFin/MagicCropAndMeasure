@@ -14,6 +14,8 @@ namespace MagickCrop.Controls;
 public partial class WelcomeMessage : UserControl
 {
     private readonly RecentProjectsManager _recentProjectsManager;
+    internal Func<string, Task>? OpenRecentProjectAsync { get; set; }
+    internal Func<Task<bool>>? PickProjectAsync { get; set; }
 
     public RoutedEventHandler PrimaryButtonEvent
     {
@@ -101,17 +103,12 @@ public partial class WelcomeMessage : UserControl
             _recentProjectsManager.RecentProjects.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void OpenProject(RecentProjectInfo? project)
+    private async void OpenProject(RecentProjectInfo? project)
     {
-        if (project == null) return;
-
-        // Close the welcome screen
-        Visibility = Visibility.Collapsed;
-
-        // Get the main window and open the project
-        if (Window.GetWindow(this) is MainWindow mainWindow)
+        if (project is not null && OpenRecentProjectAsync is { } open)
         {
-            mainWindow.LoadMeasurementsPackageFromFile(project.PackagePath);
+            Visibility = Visibility.Collapsed;
+            await open(project.PackagePath);
         }
     }
 
@@ -175,8 +172,8 @@ public partial class WelcomeMessage : UserControl
         Visibility = Visibility.Collapsed;
 
         bool opened = false;
-        if (Window.GetWindow(this) is MainWindow mainWindow)
-            opened = await mainWindow.LoadMeasurementsPackageFromFile();
+        if (PickProjectAsync is { } pick)
+            opened = await pick();
 
         if (!opened)
             Visibility = Visibility.Visible;

@@ -3,6 +3,7 @@ using MagickCrop.Models.MeasurementControls;
 using MagickCrop.Services;
 using System.IO;
 using System.Windows;
+using System.Windows.Media.Imaging;
 
 namespace MagickCrop.Tests;
 
@@ -233,6 +234,38 @@ public sealed class EditorDocumentSessionTests
             Assert.IsTrue(isProject);
             target.Initialize(MagickCropMeasurementPackage.ReadArchive(path, target.AllocateWorkingImage()), isSaved: true);
             return Task.CompletedTask;
+        }
+    }
+
+    [TestMethod]
+    public void AnnotatedSnapshotRendersAllFourLayerCombinationsWithoutMountingAnEditor()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            await using var session = new EditorDocumentSession(Fixture, "Plan", Fixture);
+            OpenFixture(session);
+            var snapshot = session.Snapshot;
+            byte[][] renders = [
+                Pixels(EditorSurface.RenderDocumentSnapshot(snapshot, 640, 360, markup: false, measurements: false)),
+                Pixels(EditorSurface.RenderDocumentSnapshot(snapshot, 640, 360, markup: false, measurements: true)),
+                Pixels(EditorSurface.RenderDocumentSnapshot(snapshot, 640, 360, markup: true, measurements: false)),
+                Pixels(EditorSurface.RenderDocumentSnapshot(snapshot, 640, 360, markup: true, measurements: true))
+            ];
+            for (int first = 0; first < renders.Length; first++)
+                for (int second = first + 1; second < renders.Length; second++)
+                    Assert.IsFalse(renders[first].AsSpan().SequenceEqual(renders[second]));
+
+            Assert.IsFalse(session.IsDirty);
+            Assert.AreSame(snapshot, session.Snapshot);
+        });
+
+        static byte[] Pixels(BitmapSource bitmap)
+        {
+            Assert.AreEqual((640, 360), (bitmap.PixelWidth, bitmap.PixelHeight));
+            int stride = bitmap.PixelWidth * 4;
+            byte[] data = new byte[stride * bitmap.PixelHeight];
+            bitmap.CopyPixels(data, stride, 0);
+            return data;
         }
     }
 

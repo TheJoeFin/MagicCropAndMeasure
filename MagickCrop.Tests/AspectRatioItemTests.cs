@@ -7,33 +7,31 @@ namespace MagickCrop.Tests;
 [TestClass]
 public class AspectRatioItemTests
 {
-    [STATestMethod]
+    [TestMethod]
     [DoNotParallelize]
     public void AspectRatioPickerLoadsItsVisualTree()
     {
-        if (Application.Current is null)
+        WpfTestDispatcher.Run(() =>
         {
-            App app = new();
-            app.InitializeComponent();
-        }
+            AspectRatioPicker picker = new(
+                AspectRatioItem.GetStandardAspectRatios(),
+                [],
+                selectedRatio: null,
+                defaultRatioId: null,
+                originalRatio: null);
+            Window window = new()
+            {
+                Content = picker,
+                Width = 800,
+                Height = 650,
+                ShowInTaskbar = false,
+            };
 
-        AspectRatioPicker picker = new(
-            AspectRatioItem.GetStandardAspectRatios(),
-            [],
-            selectedRatio: null,
-            defaultRatioId: null,
-            originalRatio: null);
-        Window window = new()
-        {
-            Content = picker,
-            Width = 800,
-            Height = 650,
-            ShowInTaskbar = false,
-        };
-
-        window.Show();
-        window.UpdateLayout();
-        window.Close();
+            window.Show();
+            window.UpdateLayout();
+            window.Close();
+            return Task.CompletedTask;
+        });
     }
 
     [TestMethod]

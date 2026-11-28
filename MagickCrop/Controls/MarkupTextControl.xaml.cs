@@ -83,6 +83,8 @@ public partial class MarkupTextControl : UserControl
         // yet, in which case Focus() fails — defer until layout has run
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
+            if (!IsEditing || !IsLoaded)
+                return;
             EditBox.Focus();
             EditBox.SelectAll();
         });
@@ -200,12 +202,12 @@ public partial class MarkupTextControl : UserControl
 
     private async void ChangeColorMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is not MainWindow mainWindow)
-            return;
-
-        Color? picked = await ColorPickerDialog.PickColorAsync(mainWindow, textColor, "Change Text Color");
+        Color? picked = await ColorPickerDialog.PickColorAsync(this, textColor, "Change Text Color");
         if (picked is Color color)
+        {
             TextColor = color;
+            EditorDialogs.NotifyOverlayEdited(this);
+        }
     }
 
     public MarkupTextDto ToDto()

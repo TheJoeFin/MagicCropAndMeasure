@@ -1,0 +1,597 @@
+using AvalonDock.Themes;
+using CommunityToolkit.Mvvm.Input;
+using ImageMagick;
+using MagickCrop.Helpers;
+using MagickCrop.Services;
+using Microsoft.Win32;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Xml;
+using Wpf.Ui.Appearance;
+using FluentWindow = Wpf.Ui.Controls.FluentWindow;
+
+namespace MagickCrop.Workspace;
+
+public partial class WorkspaceShell : FluentWindow
+{
+    private const string OpenFilter = "Images and projects|*.mcm;*.png;*.jpg;*.jpeg;*.heic;*.heif;*.bmp;*.gif;*.tif;*.tiff;*.webp|All files|*.*";
+    private readonly WorkspaceDocuments documents = new();
+    private readonly WorkspaceStorage storage;
+    private readonly AppSettingsService appSettings;
+    private readonly Dictionary<EditorDocumentSession, WorkspaceTab> tabs = [];
+    private readonly WorkspaceDockHost dockHost;
+    private readonly WorkspacePane toolOptions = new("tool-options", "Tool Options");
+    private readonly WorkspacePane measurements = new("measurements", "Measurements");
+    private readonly WorkspacePane navigator = new("navigator", "Navigator");
+    private readonly WorkspacePane histogram = new("histogram", "Histogram");
+    private readonly DispatcherTimer recoveryTimer;
+    private readonly HashSet<Window> inputHosts = [];
+    private WorkspaceTab? activeTab;
+    private int openRequests;
+    private bool checkingClose;
+    private bool finishingClose;
+    private bool layoutCanAutosave = true;
+
+    public AsyncRelayCommand<string> Run { get; }
+    internal WorkspaceDockHost DockHost => dockHost;
+
+    public WorkspaceShell() : this(WorkspaceStorage.ForCurrentUser()) { }
+
+    internal WorkspaceShell(WorkspaceStorage storage, AppSettingsService? appSettings = null)
+    {
+        this.storage = storage;
+        this.appSettings = appSettings ?? Singleton<AppSettingsService>.Instance;
+        Run = new(ExecuteAsync, CanExecute, AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        OpenRecent = new(OpenRecentAsync);
+        InitializeComponent();
+        DataContext = this;
+        EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
+        AddInputHost(this);
+
+        dockHost = new(Dock, [toolOptions, measurements, navigator, histogram]);
+        dockHost.ActiveChanged += OnActiveChanged;
+        dockHost.CloseRequested += tab => Dispatcher.InvokeAsync(() => CloseTabsAsync([tab]));
+        Dock.LayoutFloatingWindowControlCreated += (_, _) => Dispatcher.InvokeAsync(BindFloatingHosts);
+        Dock.LayoutChanged += (_, _) => Dispatcher.InvokeAsync(BindFloatingHosts);
+
+        recoveryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+        recoveryTimer.Tick += RecoverDirtyTabs;
+        Loaded += FirstLoad;
+        UpdateShell();
+    }
+
+    private void FirstLoad(object sender, RoutedEventArgs e)
+    {
+        Loaded -= FirstLoad;
+        SystemThemeWatcher.Watch(this, Wpf.Ui.Controls.WindowBackdropType.None);
+        ApplicationThemeManager.Changed += OnThemeChanged;
+        ApplicationThemeManager.ApplySystemTheme();
+        UpdateDockTheme();
+        RestoreLayout();
+        UpdateRecents();
+        CheckCameraAvailability();
+        recoveryTimer.Start();
+    }
+
+    private void OnThemeChanged(ApplicationTheme theme, Color accent) => UpdateDockTheme();
+    private void UpdateDockTheme() => Dock.Theme = SystemParameters.HighContrast ? null :
+        ApplicationThemeManager.GetAppTheme() == ApplicationTheme.Dark ? new ArcDarkTheme() : new ArcLightTheme();
+
+    internal async Task<bool> OpenAsync(string path, WorkspaceOpenKind kind = WorkspaceOpenKind.File)
+    {
+        if (checkingClose || finishingClose)
+        {
+            if (kind == WorkspaceOpenKind.TemporaryImage)
+                AtomicFile.Delete(path);
+            return false;
+        }
+        openRequests++;
+        UpdateShell();
+        try
+        {
+            var session = await documents.OpenAsync(path, kind, async (target, input, project) =>
+            {
+                var editor = new EditorSurface(isolated: true, appSettings) { HostingWindow = this };
+                try
+                {
+                    await editor.LoadDocumentAsync(target, input, project, recovery: kind == WorkspaceOpenKind.Recovery);
+                    if (kind == WorkspaceOpenKind.TemporaryImage)
+                        editor.ViewModel.OriginalFilePath = target.Snapshot.ImagePath;
+                    editor.PrepareWorkspaceOptions();
+                    var tab = new WorkspaceTab(target, editor);
+                    tabs.Add(target, tab);
+                    target.PropertyChanged += OnSessionChanged;
+                    editor.ViewModel.PropertyChanged += OnEditorChanged;
+                    editor.WorkspaceStatusChanged += OnViewportChanged;
+                    editor.WorkspaceCapabilitiesChanged += OnEditorCapabilitiesChanged;
+                }
+                catch
+                {
+                    editor.DetachDocument();
+                    throw;
+                }
+            });
+
+            var opened = tabs[session];
+            if (dockHost.Tabs.Contains(opened))
+                dockHost.Activate(opened);
+            else
+                dockHost.Add(opened);
+
+            if (kind == WorkspaceOpenKind.File)
+                RememberRecent(path);
+            Report($"Opened {session.DisplayName}.");
+            return true;
+        }
+        catch (Exception ex) when (IsFileFailure(ex))
+        {
+            Report($"Could not open '{Path.GetFileName(path)}': {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            openRequests--;
+            UpdateShell();
+        }
+    }
+
+    private async Task ExecuteAsync(string? parameter)
+    {
+        if (!Enum.TryParse(parameter, out WorkspaceAction action) || !CanExecute(parameter))
+            return;
+
+        var target = activeTab;
+        try
+        {
+            switch (action)
+            {
+                case WorkspaceAction.Open:
+                    var picker = new OpenFileDialog { Filter = OpenFilter, Multiselect = true };
+                    if (picker.ShowDialog(this) == true)
+                        foreach (var path in picker.FileNames)
+                            await OpenAsync(path);
+                    break;
+                case WorkspaceAction.Paste:
+                    await PasteAsync();
+                    break;
+                case WorkspaceAction.Sample:
+                    await OpenAsync(Path.Combine(AppContext.BaseDirectory, "Images", "LetterPaperTest.jpg"));
+                    break;
+                case WorkspaceAction.Camera:
+                    await CapturePhotoAsync();
+                    break;
+                case WorkspaceAction.Save:
+                case WorkspaceAction.SaveAs:
+                    await SaveAsync(target!, action == WorkspaceAction.SaveAs);
+                    break;
+                case WorkspaceAction.Undo:
+                    target!.Surface.ViewModel.UndoCommand.Execute(null);
+                    break;
+                case WorkspaceAction.Redo:
+                    target!.Surface.ViewModel.RedoCommand.Execute(null);
+                    break;
+                case WorkspaceAction.Export:
+                    await target!.Surface.ExportImageAsync(this);
+                    break;
+                case WorkspaceAction.Share:
+                    await target!.Surface.ViewModel.ShareCommand.ExecuteAsync(null);
+                    break;
+                case WorkspaceAction.Destination:
+                    target!.Surface.ViewModel.OpenFolderCommand.Execute(null);
+                    break;
+                case WorkspaceAction.Close:
+                    await CloseTabsAsync([target!]);
+                    break;
+                case WorkspaceAction.CloseAll:
+                    await CloseTabsAsync(dockHost.Tabs.ToArray());
+                    break;
+                case WorkspaceAction.ToolOptions:
+                    dockHost.ShowPane(toolOptions.Id);
+                    break;
+                case WorkspaceAction.Navigator:
+                    dockHost.ShowPane(navigator.Id);
+                    break;
+                case WorkspaceAction.Measurements:
+                    dockHost.ShowPane(measurements.Id);
+                    break;
+                case WorkspaceAction.Histogram:
+                    dockHost.ShowPane(histogram.Id);
+                    break;
+                case WorkspaceAction.SaveLayout:
+                    SaveLayout(explicitCommand: true);
+                    break;
+                case WorkspaceAction.ResetLayout:
+                    dockHost.Reset();
+                    layoutCanAutosave = true;
+                    Report("Default pane layout restored.");
+                    break;
+                default:
+                    if (action == WorkspaceAction.MeasureOptions || EditorSurface.IsTransformTool(action) ||
+                        EditorSurface.NeedsImageOptions(action) || EditorSurface.NeedsMarkupOptions(action))
+                        dockHost.ShowPane(toolOptions.Id);
+                    if (action == WorkspaceAction.Threshold)
+                        dockHost.ShowPane(histogram.Id);
+                    if (action == WorkspaceAction.MeasureInk)
+                        dockHost.ShowPane(measurements.Id);
+                    await target!.Surface.RunEditorActionAsync(action, ShellRoot);
+                    UpdateShell();
+                    break;
+            }
+        }
+        catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
+        {
+            Report($"Could not complete {action}: {ex.Message}");
+        }
+    }
+
+    private bool CanExecute(string? parameter)
+    {
+        if (!Enum.TryParse(parameter, out WorkspaceAction action) || checkingClose || finishingClose)
+            return false;
+        if (action is WorkspaceAction.Open or WorkspaceAction.Paste or WorkspaceAction.Sample or WorkspaceAction.ToolOptions
+            or WorkspaceAction.Navigator or WorkspaceAction.Measurements or WorkspaceAction.Histogram
+            or WorkspaceAction.SaveLayout or WorkspaceAction.ResetLayout)
+            return true;
+        if (action == WorkspaceAction.Camera)
+            return cameraAvailable && !capturingPhoto;
+        if (activeTab is not { } target || target.Surface.ViewModel.IsBusy)
+            return false;
+        return action switch
+        {
+            WorkspaceAction.Undo => target.Session.CanUndo,
+            WorkspaceAction.Redo => target.Session.CanRedo,
+            WorkspaceAction.Save or WorkspaceAction.SaveAs or WorkspaceAction.Export or WorkspaceAction.Close or WorkspaceAction.CloseAll => !target.Session.IsBusy,
+            WorkspaceAction.Destination => target.Surface.ViewModel.OpenFolderCommand.CanExecute(null),
+            WorkspaceAction.ObjectErase => target.Surface.WorkspaceSupportsObjectErase,
+            _ => true
+        };
+    }
+
+    private async Task<bool> SaveAsync(WorkspaceTab tab, bool saveAs)
+    {
+        tab.Surface.CommitPendingMarkupTextEdit();
+        tab.Surface.FlushDocumentEdits();
+        string? path = tab.Session.ExplicitSavePath;
+        if (saveAs || path is null)
+        {
+            var picker = new SaveFileDialog { Filter = "Magick Crop Project|*.mcm", DefaultExt = ".mcm", FileName = tab.Session.DisplayName };
+            if (picker.ShowDialog(this) != true)
+                return false;
+            path = picker.FileName;
+        }
+
+        try
+        {
+            await documents.SaveAsync(tab.Session, path);
+            tab.Surface.ViewModel.SavedPath = path;
+            RememberRecent(path);
+            if (!tab.Session.IsDirty)
+                storage.ForgetRecovery(tab.Session);
+            Report($"Saved {Path.GetFileName(path)}.");
+            return true;
+        }
+        catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
+        {
+            Report($"Could not save {tab.Session.DisplayName}: {ex.Message}");
+            return false;
+        }
+    }
+
+    internal async Task<bool> CloseTabsAsync(IReadOnlyList<WorkspaceTab> closing)
+    {
+        if (checkingClose || closing.Any(tab => tab.Session.IsBusy || tab.Surface.ViewModel.IsBusy))
+        {
+            Report("A document operation is still pending. Try closing again when it finishes.");
+            return false;
+        }
+        checkingClose = true;
+        foreach (var tab in closing)
+            tab.Surface.SetWorkspaceClosePending(true);
+        UpdateShell();
+        try
+        {
+            foreach (var tab in closing)
+            {
+                if (!tabs.ContainsKey(tab.Session))
+                    continue;
+                tab.Surface.CancelWorkspaceGesture();
+                tab.Surface.CommitPendingMarkupTextEdit();
+                tab.Surface.FlushDocumentEdits();
+                if (!await WorkspaceDocuments.ApproveCloseAsync(tab.Session, () => AskToCloseAsync(tab), () => SaveAsync(tab, saveAs: false)))
+                    return false;
+            }
+            foreach (var tab in closing)
+            {
+                if (!tabs.Remove(tab.Session))
+                    continue;
+                tab.Session.PropertyChanged -= OnSessionChanged;
+                tab.Surface.ViewModel.PropertyChanged -= OnEditorChanged;
+                tab.Surface.WorkspaceStatusChanged -= OnViewportChanged;
+                tab.Surface.WorkspaceCapabilitiesChanged -= OnEditorCapabilitiesChanged;
+                dockHost.Remove(tab);
+                tab.Surface.DetachDocument();
+                storage.ForgetRecovery(tab.Session);
+                await documents.RemoveAsync(tab.Session);
+            }
+            return true;
+        }
+        finally
+        {
+            foreach (var tab in closing)
+                if (tabs.ContainsKey(tab.Session))
+                    tab.Surface.SetWorkspaceClosePending(false);
+            checkingClose = false;
+            UpdateShell();
+        }
+    }
+
+    private async Task<WorkspaceCloseChoice> AskToCloseAsync(WorkspaceTab tab)
+    {
+        var dialog = new Wpf.Ui.Controls.ContentDialog(ShellDialogHost)
+        {
+            Title = "Save changes?",
+            Content = $"Save changes to {tab.Session.DisplayName} before closing?",
+            PrimaryButtonText = "Save",
+            SecondaryButtonText = "Discard",
+            CloseButtonText = "Cancel"
+        };
+        return await dialog.ShowAsync() switch
+        {
+            Wpf.Ui.Controls.ContentDialogResult.Primary => WorkspaceCloseChoice.Save,
+            Wpf.Ui.Controls.ContentDialogResult.Secondary => WorkspaceCloseChoice.Discard,
+            _ => WorkspaceCloseChoice.Cancel
+        };
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!finishingClose && (dockHost.Tabs.Count != 0 || openRequests > 0 || capturingPhoto))
+        {
+            e.Cancel = true;
+            if (openRequests > 0 || capturingPhoto)
+                Report("Wait for the import to finish before exiting.");
+            else if (!checkingClose)
+                Dispatcher.InvokeAsync(CloseWindowAsync);
+        }
+        base.OnClosing(e);
+        if (!e.Cancel && IsLoaded)
+            SystemThemeWatcher.UnWatch(this);
+    }
+
+    private async Task CloseWindowAsync()
+    {
+        if (await CloseTabsAsync(dockHost.Tabs.ToArray()))
+        {
+            finishingClose = true;
+            Close();
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        finishingClose = true;
+        recoveryTimer.Stop();
+        recoveryTimer.Tick -= RecoverDirtyTabs;
+        SaveLayout(explicitCommand: false);
+        ApplicationThemeManager.Changed -= OnThemeChanged;
+        foreach (var host in inputHosts.ToArray())
+            RemoveInputHost(host);
+        base.OnClosed(e);
+    }
+
+    private async void RecoverDirtyTabs(object? sender, EventArgs e)
+    {
+        recoveryTimer.Stop();
+        try
+        {
+            if (!checkingClose)
+                foreach (var tab in dockHost.Tabs.ToArray())
+                {
+                    if (checkingClose)
+                        break;
+                    if (!tabs.ContainsKey(tab.Session) || tab.Surface.ViewModel.IsBusy)
+                        continue;
+                    try
+                    {
+                        await storage.RecoverAsync(tab.Session);
+                    }
+                    catch (Exception ex) when (IsFileFailure(ex))
+                    {
+                        Report($"Could not recover {tab.Session.DisplayName}: {ex.Message}");
+                    }
+                }
+        }
+        finally
+        {
+            if (!finishingClose && IsLoaded)
+                recoveryTimer.Start();
+        }
+    }
+
+    private void OnActiveChanged(WorkspaceTab? next)
+    {
+        if (activeTab is { } previous && tabs.ContainsKey(previous.Session))
+        {
+            previous.Surface.CancelWorkspaceGesture();
+            previous.Surface.CommitPendingMarkupTextEdit();
+            previous.Surface.FlushDocumentEdits();
+        }
+        activeTab = next;
+        next?.Surface.RefreshWorkspaceHandleBounds();
+        toolOptions.View.Show(next?.Surface.BottomBorder);
+        measurements.View.Show(next?.Surface.WorkspaceMeasurements);
+        navigator.View.Show(next?.Surface.WorkspaceNavigator);
+        histogram.View.Show(next?.Surface.WorkspaceHistogram);
+        if (next is null)
+            UpdateRecents();
+        UpdateShell();
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is EditorDocumentSession session && tabs.TryGetValue(session, out var tab))
+            dockHost.UpdateTitle(tab);
+        UpdateShell();
+    }
+
+    private void OnEditorChanged(object? sender, PropertyChangedEventArgs e) => UpdateShell();
+    private void OnEditorCapabilitiesChanged(object? sender, EventArgs e) => Run.NotifyCanExecuteChanged();
+    private void OnViewportChanged(object? sender, EventArgs e)
+    {
+        if (sender == activeTab?.Surface)
+            UpdateStatus();
+    }
+
+    private void UpdateShell()
+    {
+        var tab = activeTab;
+        Welcome.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
+        AllowOutsideHandles.IsChecked = tab?.Surface.WorkspaceAllowsOutsideHandles == true;
+        UpdateStatus();
+        Run.NotifyCanExecuteChanged();
+    }
+
+    private void UpdateStatus()
+    {
+        var tab = activeTab;
+        if (tab is null)
+            WorkspaceStatus.Text = openRequests > 0 ? "Opening..." : "No document";
+        else
+        {
+            var size = tab.Surface.ViewModel.ActualImageSize;
+            var busy = tab.Surface.ViewModel.IsBusy ? tab.Surface.ViewModel.BusyMessage :
+                tab.Session.IsBusy ? "Writing snapshot..." : tab.Surface.WorkspaceViewportStatus;
+            WorkspaceStatus.Text = $"{size.Width:0} x {size.Height:0} px  |  {tab.Session.Snapshot.Scale:G4} {tab.Session.Snapshot.Units}  |  {busy}  |  {tab.Surface.WorkspaceActiveTool}";
+        }
+    }
+
+    private void RememberRecent(string path)
+    {
+        try { storage.Remember(path); }
+        catch (Exception ex) when (IsFileFailure(ex)) { Trace.TraceWarning("Could not remember a recent: {0}", ex.Message); }
+    }
+
+    private void SaveLayout(bool explicitCommand)
+    {
+        if (!explicitCommand && !layoutCanAutosave)
+            return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(storage.LayoutPath)!);
+            AtomicFile.Write(storage.LayoutPath, dockHost.Save);
+            layoutCanAutosave = true;
+            if (explicitCommand)
+                Report("Pane layout saved.");
+        }
+        catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
+        {
+            Report($"Could not save the pane layout: {ex.Message}");
+        }
+    }
+
+    internal void RestoreLayout()
+    {
+        if (!File.Exists(storage.LayoutPath))
+            return;
+        try
+        {
+            using var stream = File.OpenRead(storage.LayoutPath);
+            dockHost.Restore(stream);
+        }
+        catch (Exception ex) when (IsFileFailure(ex) ||
+            ex is XmlException or InvalidOperationException or NotSupportedException or FormatException or OverflowException)
+        {
+            layoutCanAutosave = false;
+            dockHost.Reset();
+            Report($"Using the default panes. The saved layout could not be restored: {ex.Message}");
+        }
+    }
+
+    private void BindFloatingHosts()
+    {
+        foreach (var window in Dock.FloatingWindows)
+            AddInputHost(window);
+    }
+
+    private void AddInputHost(Window host)
+    {
+        if (!inputHosts.Add(host))
+            return;
+        host.PreviewKeyDown += OnHostKeyDown;
+        host.PreviewKeyUp += OnHostKeyUp;
+        host.AllowDrop = true;
+        host.PreviewDragOver += OnWorkspaceDragOver;
+        host.PreviewDrop += OnWorkspaceDrop;
+        host.Closed += OnInputHostClosed;
+    }
+
+    private void OnInputHostClosed(object? sender, EventArgs e)
+    {
+        if (sender is Window window)
+            RemoveInputHost(window);
+    }
+
+    private void RemoveInputHost(Window window)
+    {
+        window.PreviewKeyDown -= OnHostKeyDown;
+        window.PreviewKeyUp -= OnHostKeyUp;
+        window.PreviewDragOver -= OnWorkspaceDragOver;
+        window.PreviewDrop -= OnWorkspaceDrop;
+        window.Closed -= OnInputHostClosed;
+        inputHosts.Remove(window);
+    }
+
+    private async void OnHostKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && e.Key == Key.Tab)
+        {
+            dockHost.SelectNext(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.FocusedElement is TextBoxBase)
+            return;
+        WorkspaceAction? action = !Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? null : e.Key switch
+        {
+            Key.O => WorkspaceAction.Open,
+            Key.V => WorkspaceAction.Paste,
+            Key.S => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? WorkspaceAction.SaveAs : WorkspaceAction.Save,
+            Key.Z => WorkspaceAction.Undo,
+            Key.Y => WorkspaceAction.Redo,
+            Key.W => WorkspaceAction.Close,
+            _ => (WorkspaceAction?)null
+        };
+        if (action is { } command && CanExecute(command.ToString()))
+        {
+            e.Handled = true;
+            await ExecuteAsync(command.ToString());
+            return;
+        }
+        if (activeTab is { } target && !KeyboardIsInEditor(target.Surface))
+            target.Surface.RouteWorkspaceKeyDown(sender, e);
+    }
+
+    private void OnHostKeyUp(object sender, KeyEventArgs e)
+    {
+        if (activeTab is { } target && !KeyboardIsInEditor(target.Surface))
+            target.Surface.RouteWorkspaceKeyUp(sender, e);
+    }
+
+    private static bool KeyboardIsInEditor(EditorSurface editor) => editor.IsKeyboardFocusWithin;
+
+    private void Report(string message)
+    {
+        WorkspaceFeedback.Text = message;
+        Trace.TraceInformation(message);
+    }
+
+    private static bool IsFileFailure(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or MagickException;
+}

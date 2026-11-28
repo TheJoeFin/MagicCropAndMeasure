@@ -5,7 +5,7 @@ using System.Windows.Shapes;
 
 namespace MagickCrop;
 
-public partial class MainWindow
+public partial class EditorSurface
 {
     private void QuadrilateralSelector_HoverEnter(object? sender, QuadrilateralDetector.DetectedQuadrilateral quad)
     {

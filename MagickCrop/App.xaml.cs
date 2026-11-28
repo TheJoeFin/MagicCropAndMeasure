@@ -1,9 +1,13 @@
 ﻿using MagickCrop.Behaviors;
+using MagickCrop.Workspace;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Storage.Streams;
+using Wpf.Ui.Appearance;
 using IStorageFile = Windows.Storage.IStorageFile;
 using ShareOperation = Windows.ApplicationModel.DataTransfer.ShareTarget.ShareOperation;
 using StandardDataFormats = Windows.ApplicationModel.DataTransfer.StandardDataFormats;
@@ -12,6 +16,8 @@ namespace MagickCrop;
 
 public partial class App : Application
 {
+    private bool useWorkspace;
+
     public App()
     {
         SmoothScrollBehavior.RegisterGlobally();
@@ -20,13 +26,16 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        new Wpf.Ui.ThemeService().SetTheme(ApplicationTheme.Dark);
+        ApplicationAccentColorManager.Apply((Color)ColorConverter.ConvertFromString("#0066FF"));
+        useWorkspace = ShouldUseWorkspace(e.Args, Environment.GetEnvironmentVariable("MAGICKCROP_WORKSPACE_PREVIEW"));
 
-        if (e.Args.Length > 0 && File.Exists(e.Args[0])
-            && Path.GetExtension(e.Args[0]).Equals(".mcm", StringComparison.OrdinalIgnoreCase))
+        string? path = e.Args.FirstOrDefault(File.Exists);
+        if (path is not null && (useWorkspace || IsProject(path)))
         {
-            MainWindow mainWindow = new();
-            mainWindow.LoadMeasurementsPackageFromFile(e.Args[0]);
-            mainWindow.Show();
+            var window = CreateWindow();
+            window.Show();
+            OpenActivatedFile(window, path);
             return;
         }
 
@@ -34,8 +43,30 @@ public partial class App : Application
         if (TryHandleShareActivation())
             return;
 
-        MainWindow normalMainWindow = new();
-        normalMainWindow.Show();
+        CreateWindow().Show();
+    }
+
+    internal static bool ShouldUseWorkspace(string[] args, string? setting) =>
+        !args.Contains("--legacy-workspace", StringComparer.OrdinalIgnoreCase) &&
+        (setting != "0" || args.Contains("--workspace-preview", StringComparer.OrdinalIgnoreCase));
+
+    private Window CreateWindow() => useWorkspace ? new WorkspaceShell() : new MainWindow();
+
+    private static bool IsProject(string path) => Path.GetExtension(path).Equals(".mcm", StringComparison.OrdinalIgnoreCase);
+
+    private static async void OpenActivatedFile(Window window, string path) => await OpenFileAsync(window, path);
+
+    private static async Task<bool> OpenFileAsync(Window window, string path)
+    {
+        if (window is WorkspaceShell workspace)
+            return await workspace.OpenAsync(path);
+
+        var editor = (MainWindow)window;
+        if (IsProject(path))
+            await editor.Editor.OpenRecentProjectAsync(path);
+        else
+            await editor.OpenSharedImageAsync(path);
+        return true;
     }
 
     private bool TryHandleShareActivation()
@@ -62,8 +93,10 @@ public partial class App : Application
         ShareOperation shareOperation = args.ShareOperation;
         shareOperation.ReportStarted();
 
-        MainWindow mainWindow = new();
-        mainWindow.Show();
+        var window = CreateWindow();
+        window.Show();
+        string? temporaryBitmap = null;
+        bool opened = false;
 
         try
         {
@@ -74,12 +107,7 @@ public partial class App : Application
                 {
                     string path = file.Path;
                     if (!string.IsNullOrEmpty(path) && File.Exists(path))
-                    {
-                        if (Path.GetExtension(path).Equals(".mcm", StringComparison.OrdinalIgnoreCase))
-                            mainWindow.LoadMeasurementsPackageFromFile(path);
-                        else
-                            await mainWindow.OpenSharedImageAsync(path);
-                    }
+                        opened = await OpenFileAsync(window, path);
                 }
             }
             else if (shareOperation.Data.Contains(StandardDataFormats.Bitmap))
@@ -87,23 +115,30 @@ public partial class App : Application
                 RandomAccessStreamReference bitmapRef = await shareOperation.Data.GetBitmapAsync();
                 using IRandomAccessStreamWithContentType stream = await bitmapRef.OpenReadAsync();
 
-                string tempPath = Path.Combine(Path.GetTempPath(), $"MagickCrop_Share_{Guid.NewGuid()}.png");
-                using (FileStream fileStream = new(tempPath, FileMode.Create, FileAccess.Write))
+                temporaryBitmap = Path.Combine(Path.GetTempPath(), $"MagickCrop_Share_{Guid.NewGuid()}.png");
+                using (FileStream fileStream = new(temporaryBitmap, FileMode.CreateNew, FileAccess.Write))
                 {
                     await stream.AsStreamForRead().CopyToAsync(fileStream);
                 }
 
-                if (File.Exists(tempPath))
-                    await mainWindow.OpenSharedImageAsync(tempPath);
+                opened = window is WorkspaceShell workspace
+                    ? await workspace.OpenAsync(temporaryBitmap, Services.WorkspaceOpenKind.TemporaryImage)
+                    : await OpenFileAsync(window, temporaryBitmap);
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ImageMagick.MagickException or System.Runtime.InteropServices.COMException)
         {
-            // Gracefully handle share failures
+            Trace.TraceError("Could not open shared content: {0}", ex.Message);
         }
         finally
         {
-            shareOperation.ReportCompleted();
+            if (opened)
+                shareOperation.ReportCompleted();
+            else
+                shareOperation.ReportError("Magick Crop & Measure could not open the shared image or project.");
+            // The legacy editor can still use the Share bitmap for Reset to Original.
+            if (temporaryBitmap is not null && (window is WorkspaceShell || !opened))
+                Services.AtomicFile.Delete(temporaryBitmap);
         }
     }
 }

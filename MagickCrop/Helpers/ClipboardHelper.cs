@@ -361,13 +361,9 @@ public static class ClipboardHelper
     /// </summary>
     public static string SaveImageToTempFile(BitmapSource image, string? preferredExtension = null)
     {
-        string tempFileName = Path.GetTempFileName();
-
         // Determine the best format based on image characteristics
         string extension = preferredExtension ?? DetermineOptimalFormat(image);
-        tempFileName = Path.ChangeExtension(tempFileName, extension);
-
-        using FileStream stream = new(tempFileName, FileMode.Create, FileAccess.Write);
+        string tempFileName = Path.Combine(Path.GetTempPath(), $"Clipboard-{Guid.NewGuid():N}{extension}");
 
         BitmapEncoder encoder = extension switch
         {
@@ -379,7 +375,8 @@ public static class ClipboardHelper
         };
 
         encoder.Frames.Add(BitmapFrame.Create(image));
-        encoder.Save(stream);
+        using (FileStream stream = new(tempFileName, FileMode.CreateNew, FileAccess.Write))
+            encoder.Save(stream);
 
         return tempFileName;
     }

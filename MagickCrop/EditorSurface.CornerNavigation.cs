@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 
 namespace MagickCrop;
 
-public partial class MainWindow
+public partial class EditorSurface
 {
     /// <summary>Distance, in screen pixels, from a handle centre to its navigation buttons.</summary>
     private const double CornerNavOffset = 55;

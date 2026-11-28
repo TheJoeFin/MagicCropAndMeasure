@@ -1,4 +1,5 @@
 using ImageMagick;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -62,8 +63,7 @@ public partial class RgbHistogramControl : UserControl
 
     private async void LoadHistogramAsync(string? path)
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
+        CancelLoad();
         _cts = new CancellationTokenSource();
         CancellationToken token = _cts.Token;
 
@@ -99,6 +99,16 @@ public partial class RgbHistogramControl : UserControl
             }, token);
         }
         catch (OperationCanceledException) { return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MagickException)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                Trace.TraceWarning("Could not load the image histogram: {0}", ex.Message);
+                _rBins = _gBins = _bBins = null;
+                Render();
+            }
+            return;
+        }
 
         // A newer load may have started while this one was finishing
         if (token.IsCancellationRequested)
@@ -108,6 +118,13 @@ public partial class RgbHistogramControl : UserControl
         _gBins = g;
         _bBins = b;
         Render();
+    }
+
+    internal void CancelLoad()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
     }
 
     private void Render()

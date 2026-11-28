@@ -14,7 +14,7 @@ namespace MagickCrop;
 /// into edge lines, and let the corners fall out of where those lines cross. Moving a
 /// point re-solves the shape.
 /// </summary>
-public partial class MainWindow
+public partial class EditorSurface
 {
     /// <summary>Identifies which construction tool the user has active, across both tabs.</summary>
     public enum ConstructionTool
@@ -60,27 +60,15 @@ public partial class MainWindow
 
     #region Tool state
 
-    private ConstructionTool ActiveConstructionTool
+    private ConstructionTool ActiveConstructionTool => activeCanvasTool switch
     {
-        get
-        {
-            foreach (ToggleButton toggle in AllToolToggles())
-            {
-                if (toggle.IsChecked != true || toggle.Tag is not string tag) continue;
-
-                switch (tag)
-                {
-                    case ConstructionEdgeTag: return ConstructionTool.Edge;
-                    case ConstructionPointTag: return ConstructionTool.Point;
-                    case ConstructionLineTag: return ConstructionTool.Line;
-                    case ConstructionBoundaryTag: return ConstructionTool.Boundary;
-                    case ConstructionFaceTag: return ConstructionTool.Face;
-                }
-            }
-
-            return ConstructionTool.None;
-        }
-    }
+        CanvasTool.ConstructionEdge => ConstructionTool.Edge,
+        CanvasTool.ConstructionPoint => ConstructionTool.Point,
+        CanvasTool.ConstructionLine => ConstructionTool.Line,
+        CanvasTool.ConstructionBoundary => ConstructionTool.Boundary,
+        CanvasTool.ConstructionFace => ConstructionTool.Face,
+        _ => ConstructionTool.None
+    };
 
     private bool IsConstructionToolActive => ActiveConstructionTool != ConstructionTool.None;
 

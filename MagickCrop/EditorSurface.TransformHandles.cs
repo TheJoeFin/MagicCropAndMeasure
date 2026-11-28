@@ -11,7 +11,7 @@ namespace MagickCrop;
 /// Interaction polish for the perspective/tri-fold/un-warp transform handles: keeping the pixel
 /// under the dragged handle visible, and nudging a handle with the arrow keys.
 /// </summary>
-public partial class MainWindow
+public partial class EditorSurface
 {
     /// <summary>Half-extent of the crosshair, in screen pixels. Geometry spans 0..2x this.</summary>
     private const double CrosshairRadius = 16;

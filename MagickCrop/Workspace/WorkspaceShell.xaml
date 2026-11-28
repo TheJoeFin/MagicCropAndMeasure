@@ -1,0 +1,244 @@
+<ui:FluentWindow
+    x:Class="MagickCrop.Workspace.WorkspaceShell"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ad="https://github.com/Dirkster99/AvalonDock"
+    xmlns:local="clr-namespace:MagickCrop.Workspace"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="Magick Crop &amp; Measure - Workspace Preview"
+    Width="1180" Height="820" MinWidth="460" MinHeight="480"
+    AllowDrop="True" ExtendsContentIntoTitleBar="True" WindowBackdropType="None">
+    <Grid x:Name="ShellRoot">
+        <DockPanel>
+            <ui:TitleBar Title="Magick Crop &amp; Measure - Workspace Preview" DockPanel.Dock="Top" Height="32">
+                <ui:TitleBar.Icon>
+                    <ui:ImageIcon Source="/MagickCrop;component/Iconv3.ico" />
+                </ui:TitleBar.Icon>
+            </ui:TitleBar>
+            <ToolBarTray DockPanel.Dock="Top" IsLocked="True">
+                <ToolBar AutomationProperties.Name="Quick actions">
+                    <Button Content="_Open..." Command="{Binding Run}" CommandParameter="Open" />
+                    <Button Content="_Save Project" Command="{Binding Run}" CommandParameter="Save" />
+                    <Separator />
+                    <Button Content="_Undo" Command="{Binding Run}" CommandParameter="Undo" />
+                    <Button Content="_Redo" Command="{Binding Run}" CommandParameter="Redo" />
+                </ToolBar>
+            </ToolBarTray>
+            <TabControl DockPanel.Dock="Top" AutomationProperties.Name="Workspace ribbon" Margin="4,0">
+                <TabItem Header="_File">
+                    <ToolBar AutomationProperties.Name="File commands">
+                        <Button Content="Open image or project..." Command="{Binding Run}" CommandParameter="Open" />
+                        <Button Content="Paste image" Command="{Binding Run}" CommandParameter="Paste" />
+                        <Button Content="Sample image" Command="{Binding Run}" CommandParameter="Sample" />
+                        <Button Content="Camera..." Command="{Binding Run}" CommandParameter="Camera" />
+                        <Button Content="Save project as..." Command="{Binding Run}" CommandParameter="SaveAs" />
+                        <Button Content="Export image..." Command="{Binding Run}" CommandParameter="Export" />
+                        <Button Content="Share image..." Command="{Binding Run}" CommandParameter="Share" />
+                        <Button Content="Destination folder" Command="{Binding Run}" CommandParameter="Destination" />
+                        <Menu>
+                            <MenuItem Header="Recent..." SubmenuOpened="RecentMenuOpened" />
+                        </Menu>
+                        <Button Content="Close tab" Command="{Binding Run}" CommandParameter="Close" />
+                        <Button Content="Close all tabs" Command="{Binding Run}" CommandParameter="CloseAll" />
+                    </ToolBar>
+                </TabItem>
+                <TabItem Header="_Transform">
+                    <ToolBar AutomationProperties.Name="Transform commands">
+                        <Button Content="Rotate clockwise" Command="{Binding Run}" CommandParameter="RotateClockwise" />
+                        <Button Content="Rotate counterclockwise" Command="{Binding Run}" CommandParameter="RotateCounterclockwise" />
+                        <Button Content="Flip horizontal" Command="{Binding Run}" CommandParameter="FlipHorizontal" />
+                        <Button Content="Flip vertical" Command="{Binding Run}" CommandParameter="FlipVertical" />
+                        <Separator />
+                        <Button Content="Crop" Command="{Binding Run}" CommandParameter="Crop" />
+                        <Button Content="Resize" Command="{Binding Run}" CommandParameter="Resize" />
+                        <Button Content="Perspective" Command="{Binding Run}" CommandParameter="Perspective" />
+                        <Button Content="Aspect ratio..." Command="{Binding Run}" CommandParameter="AspectRatio" />
+                        <Button Content="Reset to original..." Command="{Binding Run}" CommandParameter="ResetImage" />
+                    </ToolBar>
+                </TabItem>
+                <TabItem Header="_Image">
+                    <ToolBar AutomationProperties.Name="Image commands">
+                        <Menu>
+                            <MenuItem Header="_Adjustments">
+                                <MenuItem Header="Auto Contrast" Command="{Binding Run}" CommandParameter="AutoContrast" />
+                                <MenuItem Header="Black Threshold" Command="{Binding Run}" CommandParameter="BlackThreshold" />
+                                <MenuItem Header="White Threshold" Command="{Binding Run}" CommandParameter="WhiteThreshold" />
+                                <MenuItem Header="White Balance" Command="{Binding Run}" CommandParameter="WhiteBalance" />
+                                <MenuItem Header="Auto Levels" Command="{Binding Run}" CommandParameter="AutoLevels" />
+                                <MenuItem Header="Auto Gamma" Command="{Binding Run}" CommandParameter="AutoGamma" />
+                            </MenuItem>
+                            <MenuItem Header="_Effects">
+                                <MenuItem Header="Grayscale" Command="{Binding Run}" CommandParameter="Grayscale" />
+                                <MenuItem Header="Invert colors" Command="{Binding Run}" CommandParameter="Invert" />
+                                <MenuItem Header="Gaussian Blur" Command="{Binding Run}" CommandParameter="Blur" />
+                                <MenuItem Header="Despeckle" Command="{Binding Run}" CommandParameter="Despeckle" />
+                                <MenuItem Header="Find Edges" Command="{Binding Run}" CommandParameter="FindEdges" />
+                                <MenuItem Header="Threshold..." Command="{Binding Run}" CommandParameter="Threshold" />
+                            </MenuItem>
+                        </Menu>
+                        <Button Content="Lens Correction..." Command="{Binding Run}" CommandParameter="LensCorrection" />
+                        <Button Content="Local Area" Command="{Binding Run}" CommandParameter="LocalArea" />
+                        <Button Content="Image Options" Command="{Binding Run}" CommandParameter="ImageOptions" />
+                    </ToolBar>
+                </TabItem>
+                <TabItem Header="_Measure">
+                    <ToolBar AutomationProperties.Name="Measurement commands">
+                        <Button Content="Set image scale..." Command="{Binding Run}" CommandParameter="Calibration" />
+                        <Button Content="Show or hide measurements" Command="{Binding Run}" CommandParameter="HideMeasurements" />
+                        <Button Content="Clear measurements" Command="{Binding Run}" CommandParameter="ClearMeasurements" />
+                        <Button Content="Construction actions" Command="{Binding Run}" CommandParameter="MeasureOptions" />
+                    </ToolBar>
+                </TabItem>
+                <TabItem Header="Mark_up">
+                    <ToolBar AutomationProperties.Name="Markup commands">
+                        <Button Content="Style..." Command="{Binding Run}" CommandParameter="MarkupStyle" />
+                        <Button Content="Select all markup" Command="{Binding Run}" CommandParameter="MarkupSelectAll" />
+                        <Button Content="Delete selection" Command="{Binding Run}" CommandParameter="MarkupDelete" />
+                        <Button Content="Show or hide markup" Command="{Binding Run}" CommandParameter="HideMarkup" />
+                        <Button Content="Clear markup" Command="{Binding Run}" CommandParameter="ClearMarkup" />
+                        <Menu>
+                            <MenuItem Header="_Whiteboard">
+                                <MenuItem Header="Clean whiteboard" Command="{Binding Run}" CommandParameter="CleanWhiteboard" />
+                                <MenuItem Header="Fill hollow strokes" Command="{Binding Run}" CommandParameter="FillHollowStrokes" />
+                                <MenuItem Header="Convert to ink" Command="{Binding Run}" CommandParameter="ConvertToInk" />
+                            </MenuItem>
+                        </Menu>
+                    </ToolBar>
+                </TabItem>
+                <TabItem Header="_View">
+                    <ToolBar AutomationProperties.Name="Workspace view commands">
+                        <Button Content="Reset view" Command="{Binding Run}" CommandParameter="ResetView"
+                                ToolTip="Reset zoom and pan" />
+                        <Button Content="Fit image" Command="{Binding Run}" CommandParameter="Fit" />
+                        <Button Content="Actual size" Command="{Binding Run}" CommandParameter="ActualSize" />
+                        <Button Content="Fit transform" Command="{Binding Run}" CommandParameter="FitTransform" />
+                        <ToggleButton x:Name="AllowOutsideHandles" Content="Allow outside" Command="{Binding Run}"
+                                      CommandParameter="ToggleAllowOutside"
+                                      ToolTip="Allow transform handles to be placed beyond the image edge" />
+                        <Separator />
+                        <Button Content="Tool Options" Command="{Binding Run}" CommandParameter="ToolOptions" />
+                        <Button Content="Measurements" Command="{Binding Run}" CommandParameter="Measurements" />
+                        <Button Content="Navigator" Command="{Binding Run}" CommandParameter="Navigator" />
+                        <Button Content="Histogram" Command="{Binding Run}" CommandParameter="Histogram" />
+                        <Button Content="Save pane layout" Command="{Binding Run}" CommandParameter="SaveLayout" />
+                        <Button Content="Reset workspace" Command="{Binding Run}" CommandParameter="ResetLayout" />
+                    </ToolBar>
+                </TabItem>
+            </TabControl>
+            <StatusBar DockPanel.Dock="Bottom">
+                <TextBlock x:Name="WorkspaceStatus" AutomationProperties.Name="Document status" />
+                <Separator />
+                <TextBlock x:Name="WorkspaceFeedback" AutomationProperties.Name="Workspace feedback"
+                           AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" />
+            </StatusBar>
+            <StackPanel DockPanel.Dock="Left" Margin="4" AutomationProperties.Name="Canvas tools">
+                <Button Content="Pan" Command="{Binding Run}" CommandParameter="Pan" Margin="0,2" />
+                <Menu>
+                    <MenuItem Header="_Transform">
+                        <MenuItem Header="Crop" Command="{Binding Run}" CommandParameter="Crop" />
+                        <MenuItem Header="Resize" Command="{Binding Run}" CommandParameter="Resize" />
+                        <MenuItem Header="Perspective" Command="{Binding Run}" CommandParameter="Perspective" />
+                        <MenuItem Header="Precise rotation" Command="{Binding Run}" CommandParameter="PreciseRotate" />
+                        <MenuItem Header="Tri-fold" Command="{Binding Run}" CommandParameter="TriFold" />
+                        <MenuItem Header="Un-warp" Command="{Binding Run}" CommandParameter="UnWarp" />
+                        <MenuItem Header="Edge correction" Command="{Binding Run}" CommandParameter="EdgeCorrection" />
+                        <MenuItem Header="Grid straighten" Command="{Binding Run}" CommandParameter="GridStraighten" />
+                    </MenuItem>
+                </Menu>
+                <Button Content="Distance" Command="{Binding Run}" CommandParameter="Distance" Margin="0,2" />
+                <Menu>
+                    <MenuItem Header="_Pickers">
+                        <MenuItem Header="Local Area" Command="{Binding Run}" CommandParameter="LocalArea" />
+                        <MenuItem Header="White Point" Command="{Binding Run}" CommandParameter="WhitePicker" />
+                        <MenuItem Header="Black Point" Command="{Binding Run}" CommandParameter="BlackPicker" />
+                        <MenuItem Header="Object Erase" Command="{Binding Run}" CommandParameter="ObjectErase" />
+                    </MenuItem>
+                </Menu>
+                <Menu>
+                    <MenuItem Header="_Measure">
+                        <MenuItem Header="Angle" Command="{Binding Run}" CommandParameter="Angle" />
+                        <MenuItem Header="Rectangle" Command="{Binding Run}" CommandParameter="Rectangle" />
+                        <MenuItem Header="Circle" Command="{Binding Run}" CommandParameter="Circle" />
+                        <MenuItem Header="Polygon" Command="{Binding Run}" CommandParameter="Polygon" />
+                        <Separator />
+                        <MenuItem Header="Horizontal guide" Command="{Binding Run}" CommandParameter="HorizontalGuide" />
+                        <MenuItem Header="Vertical guide" Command="{Binding Run}" CommandParameter="VerticalGuide" />
+                        <MenuItem Header="Freehand length" Command="{Binding Run}" CommandParameter="MeasureInk" />
+                    </MenuItem>
+                </Menu>
+                <Menu>
+                    <MenuItem Header="_Construct">
+                        <MenuItem Header="Edge" Command="{Binding Run}" CommandParameter="ConstructionEdge" />
+                        <MenuItem Header="Point" Command="{Binding Run}" CommandParameter="ConstructionPoint" />
+                        <MenuItem Header="Line" Command="{Binding Run}" CommandParameter="ConstructionLine" />
+                        <MenuItem Header="Find boundary point" Command="{Binding Run}" CommandParameter="ConstructionBoundary" />
+                        <MenuItem Header="Select faces" Command="{Binding Run}" CommandParameter="ConstructionFace" />
+                    </MenuItem>
+                </Menu>
+                <Menu>
+                    <MenuItem Header="Mark_up">
+                        <MenuItem Header="Select" Command="{Binding Run}" CommandParameter="MarkupSelect" />
+                        <MenuItem Header="Pen" Command="{Binding Run}" CommandParameter="MarkupPen" />
+                        <MenuItem Header="Highlighter" Command="{Binding Run}" CommandParameter="MarkupHighlighter" />
+                        <MenuItem Header="Eraser" Command="{Binding Run}" CommandParameter="MarkupEraser" />
+                        <Separator />
+                        <MenuItem Header="Line" Command="{Binding Run}" CommandParameter="MarkupLine" />
+                        <MenuItem Header="Arrow" Command="{Binding Run}" CommandParameter="MarkupArrow" />
+                        <MenuItem Header="Rectangle" Command="{Binding Run}" CommandParameter="MarkupRectangle" />
+                        <MenuItem Header="Ellipse" Command="{Binding Run}" CommandParameter="MarkupEllipse" />
+                        <MenuItem Header="Text" Command="{Binding Run}" CommandParameter="MarkupText" />
+                    </MenuItem>
+                </Menu>
+            </StackPanel>
+            <Grid>
+                <ad:DockingManager x:Name="Dock" AllowMixedOrientation="False"
+                                   AllowDetachedWindows="False" IgnoreTabControlKeyBindings="True">
+                    <ad:DockingManager.LayoutItemTemplate>
+                        <DataTemplate>
+                            <DataTemplate.Resources>
+                                <DataTemplate DataType="{x:Type local:WorkspaceTab}">
+                                    <local:WorkspaceViewHost View="{Binding View}" />
+                                </DataTemplate>
+                                <DataTemplate DataType="{x:Type local:WorkspacePane}">
+                                    <local:WorkspaceViewHost View="{Binding View}" />
+                                </DataTemplate>
+                            </DataTemplate.Resources>
+                            <!-- Arc can pass AvalonDock's presenter itself through this template. -->
+                            <ContentPresenter Content="{Binding}" />
+                        </DataTemplate>
+                    </ad:DockingManager.LayoutItemTemplate>
+                </ad:DockingManager>
+                <Border x:Name="Welcome" Background="{ui:ThemeResource ApplicationBackgroundBrush}" Margin="5">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20" MaxWidth="530">
+                            <TextBlock Text="Magick Crop &amp; Measure" FontSize="26" FontWeight="SemiBold" />
+                            <TextBlock Text="Open, paste, or drop an image or measurement project." Margin="0,4,0,12" TextWrapping="Wrap" />
+                            <WrapPanel>
+                                <Button Content="_Open image or project..." Command="{Binding Run}" CommandParameter="Open" Margin="0,0,4,4" />
+                                <Button Content="_Paste image" Command="{Binding Run}" CommandParameter="Paste" Margin="0,0,4,4" />
+                                <Button Content="Sample image" Command="{Binding Run}" CommandParameter="Sample" Margin="0,0,4,4" />
+                                <Button Content="Camera..." Command="{Binding Run}" CommandParameter="Camera" Margin="0,0,4,4" />
+                            </WrapPanel>
+                            <TextBlock Text="Recent projects and images" Margin="0,12,0,4" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding Recents}" AutomationProperties.Name="Recent projects and images">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button HorizontalContentAlignment="Left" Margin="0,0,0,3" ToolTip="{Binding Path}"
+                                                Command="{Binding DataContext.OpenRecent, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Image Source="{Binding Thumbnail}" Width="38" Height="26" Margin="0,0,8,0" />
+                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </DockPanel>
+        <ContentPresenter x:Name="ShellDialogHost" />
+    </Grid>
+</ui:FluentWindow>

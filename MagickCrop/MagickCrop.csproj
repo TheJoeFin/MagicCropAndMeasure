@@ -44,6 +44,9 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" GeneratePathProperty="true" />
+    <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
+    <PackageReference Include="Dirkster.AvalonDock.Themes.Arc" Version="5.1.0" />
     <PackageReference Include="Emgu.CV" Version="5.0.0.6584" />
     <PackageReference Include="Emgu.CV.runtime.windows" Version="5.0.0.6584" />
     <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.0" />
@@ -53,6 +56,12 @@
     <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
     <PackageReference Include="System.Private.Uri" Version="4.3.2" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(PkgDirkster_AvalonDock)\LICENSE" Link="Licenses\AvalonDock.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Condition="'$(PkgDirkster_AvalonDock)' != ''" />
   </ItemGroup>
 
 </Project>

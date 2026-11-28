@@ -77,6 +77,14 @@ public partial class SaveOptionsDialog : UserControl
 
     private void SaveOptionsDialog_Loaded(object sender, RoutedEventArgs e) => ScheduleSizeEstimate();
 
+    internal async Task SettleSizeEstimateAsync()
+    {
+        estimateDebounceTimer.Stop();
+        estimateCancellation?.Cancel();
+        await estimateGate.WaitAsync();
+        estimateGate.Release();
+    }
+
     private void SaveOptionsDialog_Unloaded(object sender, RoutedEventArgs e)
     {
         estimateDebounceTimer.Stop();

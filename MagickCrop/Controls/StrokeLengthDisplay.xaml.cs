@@ -63,16 +63,14 @@ public partial class StrokeLengthDisplay : UserControl
 
     private async void ChangeColorMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is not MainWindow mainWindow)
-            return;
-
-        Color? picked = await ColorPickerDialog.PickColorAsync(mainWindow, _stroke.DrawingAttributes.Color, "Change Stroke Color");
+        Color? picked = await ColorPickerDialog.PickColorAsync(this, _stroke.DrawingAttributes.Color, "Change Stroke Color");
         if (picked is not Color color)
             return;
 
         DrawingAttributes attributes = _stroke.DrawingAttributes.Clone();
         attributes.Color = color;
         _stroke.DrawingAttributes = attributes;
+        EditorDialogs.NotifyOverlayEdited(this);
     }
 
     private void MeasurementButton_Click(object sender, RoutedEventArgs e)

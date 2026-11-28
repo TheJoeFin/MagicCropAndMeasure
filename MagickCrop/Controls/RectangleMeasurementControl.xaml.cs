@@ -187,12 +187,12 @@ public partial class RectangleMeasurementControl : UserControl
 
     private async void ChangeColorMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is not MainWindow mainWindow)
-            return;
-
-        Color? picked = await ColorPickerDialog.PickColorAsync(mainWindow, strokeColor, "Change Measurement Color");
+        Color? picked = await ColorPickerDialog.PickColorAsync(this, strokeColor, "Change Measurement Color");
         if (picked is Color color)
+        {
             StrokeColor = color;
+            EditorDialogs.NotifyOverlayEdited(this);
+        }
     }
 
     public RectangleMeasurementControlDto ToDto()

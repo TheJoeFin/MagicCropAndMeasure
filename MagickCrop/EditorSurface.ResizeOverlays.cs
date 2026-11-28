@@ -8,7 +8,7 @@ using System.Windows.Input;
 
 namespace MagickCrop;
 
-public partial class MainWindow
+public partial class EditorSurface
 {
     /// <summary>
     /// Overlay state captured when the resize panel opens. Each entry re-applies that state

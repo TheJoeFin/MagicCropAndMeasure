@@ -2161,12 +2161,12 @@ public partial class ConstructionOverlayControl : UserControl
 
     private async void ChangeColorMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is not MainWindow mainWindow)
-            return;
-
-        Color? picked = await ColorPickerDialog.PickColorAsync(mainWindow, strokeColor, "Change Construction Color");
+        Color? picked = await ColorPickerDialog.PickColorAsync(this, strokeColor, "Change Construction Color");
         if (picked is Color color)
+        {
             StrokeColor = color;
+            EditorDialogs.NotifyOverlayEdited(this);
+        }
     }
 
     #endregion

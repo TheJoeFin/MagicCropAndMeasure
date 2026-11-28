@@ -17,6 +17,8 @@ public partial class UndoRedo : INotifyPropertyChanged
     private readonly Stack<UndoRedoItem> _redoStack = new();
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    internal event EventHandler? EditRecorded;
+    internal bool RecordVisualHistory { get; set; } = true;
 
     public bool CanUndo => _undoStack.Count > 0;
     public bool CanRedo => _redoStack.Count > 0;
@@ -25,6 +27,12 @@ public partial class UndoRedo : INotifyPropertyChanged
 
     public void AddUndo(UndoRedoItem item)
     {
+        if (!RecordVisualHistory)
+        {
+            EditRecorded?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         _undoStack.Push(item);
         _redoStack.Clear();
         OnPropertyChanged(nameof(CanUndo));

@@ -74,15 +74,15 @@ public partial class HorizontalLineControl : UserControl
 
     private async void ChangeColorMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (Application.Current.MainWindow is not MainWindow mainWindow)
-            return;
-
         Color currentColor = (HorizontalLine.Stroke as SolidColorBrush)?.Color
             ?? (Color)ColorConverter.ConvertFromString("#0066FF");
 
-        Color? picked = await ColorPickerDialog.PickColorAsync(mainWindow, currentColor, "Change Line Color");
+        Color? picked = await ColorPickerDialog.PickColorAsync(this, currentColor, "Change Line Color");
         if (picked is Color color)
+        {
             HorizontalLine.Stroke = new SolidColorBrush(color);
+            EditorDialogs.NotifyOverlayEdited(this);
+        }
     }
 
     private async void ChangeThicknessMenuItem_Click(object sender, RoutedEventArgs e)
@@ -106,14 +106,15 @@ public partial class HorizontalLineControl : UserControl
 
         thicknessDialog.Content = thicknessSlider;
 
-        if (Application.Current.MainWindow is not MainWindow mainWindow)
+        if (EditorDialogs.GetHost(this) is not { } host)
             return;
-        thicknessDialog.DialogHost = mainWindow.Presenter;
+        thicknessDialog.DialogHost = host;
         // Show dialog
         ContentDialogResult result = await thicknessDialog.ShowAsync();
         if (result == ContentDialogResult.Primary && thicknessSlider.Value.HasValue)
         {
             HorizontalLine.StrokeThickness = thicknessSlider.Value.Value;
+            EditorDialogs.NotifyOverlayEdited(this);
         }
     }
 

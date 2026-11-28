@@ -17,6 +17,9 @@ namespace MagickCrop.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     private IMainWindowView? _view;
+    internal IMainWindowView? EditorView => _view;
+    internal Action<bool>? WorkspaceMoveHistory { get; set; }
+    internal Func<bool, bool>? WorkspaceCanMoveHistory { get; set; }
 
     public void SetView(IMainWindowView view)
     {
@@ -149,21 +152,33 @@ public partial class MainWindowViewModel : ObservableObject
     //  Commands: Undo / Redo / Info
     // ──────────────────────────────────────────────
 
-    private bool CanUndo() => UndoRedo.CanUndo;
+    private bool CanUndo() => WorkspaceCanMoveHistory?.Invoke(false) ?? UndoRedo.CanUndo;
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private void Undo()
     {
+        if (WorkspaceMoveHistory is { } move)
+        {
+            move(false);
+            return;
+        }
+
         string path = UndoRedo.Undo();
         if (!string.IsNullOrWhiteSpace(path))
             ImagePath = path;
     }
 
-    private bool CanRedo() => UndoRedo.CanRedo;
+    private bool CanRedo() => WorkspaceCanMoveHistory?.Invoke(true) ?? UndoRedo.CanRedo;
 
     [RelayCommand(CanExecute = nameof(CanRedo))]
     private void Redo()
     {
+        if (WorkspaceMoveHistory is { } move)
+        {
+            move(true);
+            return;
+        }
+
         string path = UndoRedo.Redo();
         if (!string.IsNullOrWhiteSpace(path))
             ImagePath = path;

@@ -39,7 +39,7 @@ public partial class LensCorrectionWindow : FluentWindow
     {
         try
         {
-            mainView = Owner as IMainWindowView ?? Application.Current.MainWindow as IMainWindowView;
+            mainView = viewModel.EditorView;
 
             if (mainView is null || string.IsNullOrWhiteSpace(viewModel.ImagePath) || !File.Exists(viewModel.ImagePath))
                 return;
