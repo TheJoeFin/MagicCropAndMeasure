@@ -27,6 +27,8 @@
 
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <None Update="Fixtures\V1\*.mcm" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="Fixtures\V1\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
