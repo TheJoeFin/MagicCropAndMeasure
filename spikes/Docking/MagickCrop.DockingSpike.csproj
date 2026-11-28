@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.20348.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" GeneratePathProperty="true" />
+    <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
+    <PackageReference Include="Dirkster.AvalonDock.Themes.Arc" Version="5.1.0" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" GeneratePathProperty="true" />
+    <InternalsVisibleTo Include="MagickCrop.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(PkgDirkster_AvalonDock)\LICENSE" Link="Licenses\AvalonDock.txt"
+          CopyToPublishDirectory="PreserveNewest" Condition="'$(PkgDirkster_AvalonDock)' != ''" />
+    <None Include="$(PkgWPF-UI)\LICENSE.md" Link="Licenses\WPF-UI.md"
+          CopyToPublishDirectory="PreserveNewest" Condition="'$(PkgWPF-UI)' != ''" />
+    <None Include="$(PkgWPF-UI)\ThirdPartyNotices.txt" Link="Licenses\WPF-UI-ThirdPartyNotices.txt"
+          CopyToPublishDirectory="PreserveNewest" Condition="'$(PkgWPF-UI)' != ''" />
+  </ItemGroup>
+
+</Project>
