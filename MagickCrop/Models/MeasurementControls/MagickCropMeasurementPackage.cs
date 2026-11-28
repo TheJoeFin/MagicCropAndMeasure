@@ -1,3 +1,5 @@
+﻿using MagickCrop.Services;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
@@ -35,70 +37,71 @@ public class MagickCropMeasurementPackage
     /// <returns>True if successful, false otherwise</returns>
     public bool SaveToFileAsync(string packagePath)
     {
-        if (string.IsNullOrEmpty(ImagePath) || !File.Exists(ImagePath))
-            return false;
-
         try
         {
-            // Create a temporary directory for package contents
-            string tempDir = Path.Combine(Path.GetTempPath(), Path.GetFileNameWithoutExtension(Path.GetRandomFileName()));
-            Directory.CreateDirectory(tempDir);
-
-            try
-            {
-                // Save metadata
-                string metadataPath = Path.Combine(tempDir, MetadataFileName);
-                string jsonString = JsonSerializer.Serialize(Metadata);
-                File.WriteAllText(metadataPath, jsonString);
-
-                // Save measurements
-                string measurementsPath = Path.Combine(tempDir, MeasurementsFileName);
-                Measurements.SaveToFile(measurementsPath);
-
-                // Copy image 
-                string imagePath = Path.Combine(tempDir, ImageFileName);
-                File.Copy(ImagePath, imagePath);
-
-                // Create zip archive atomically: write to a temp file first,
-                // then replace the target so a crash mid-write can't corrupt
-                // the existing package.
-                string tempPackagePath = packagePath + ".tmp";
-                ZipFile.CreateFromDirectory(tempDir, tempPackagePath);
-
-                if (File.Exists(packagePath))
-                    File.Delete(packagePath);
-
-                File.Move(tempPackagePath, packagePath);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error saving package: {ex.Message}");
-#if DEBUG
-                throw;
-#endif
-                return false;
-            }
-            finally
-            {
-                // Clean up temporary directory
-                if (Directory.Exists(tempDir))
-                {
-                    try
-                    {
-                        Directory.Delete(tempDir, true);
-                    }
-                    catch
-                    {
-                        // Silently ignore cleanup failures
-                    }
-                }
-            }
+            WriteArchive(packagePath);
+            return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException)
         {
+            Trace.TraceError("Could not save project: {0}", ex.Message);
             return false;
         }
+    }
+
+    internal void WriteArchive(string packagePath, Action<string, string>? replace = null)
+    {
+        string image = ImagePath ?? throw new InvalidDataException("The project does not have an image.");
+        AtomicFile.Write(packagePath, destination =>
+        {
+            using ZipArchive archive = new(destination, ZipArchiveMode.Create, leaveOpen: true);
+            using (var metadata = archive.CreateEntry(MetadataFileName).Open())
+                JsonSerializer.Serialize(metadata, Metadata);
+            using (var measurements = archive.CreateEntry(MeasurementsFileName).Open())
+                JsonSerializer.Serialize(measurements, Measurements);
+            archive.CreateEntryFromFile(image, ImageFileName);
+        }, replace);
+    }
+
+    internal static MagickCropMeasurementPackage ReadArchive(string packagePath, string workingImagePath)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(packagePath);
+        var image = archive.GetEntry(ImageFileName) ?? throw new InvalidDataException("The project does not contain an image.");
+        var package = new MagickCropMeasurementPackage
+        {
+            Metadata = ReadEntry<PackageMetadata>(MetadataFileName) ?? new(),
+            Measurements = ReadEntry<MeasurementCollection>(MeasurementsFileName) ?? new(),
+            ImagePath = workingImagePath
+        };
+        image.ExtractToFile(workingImagePath);
+        return package;
+
+        T? ReadEntry<T>(string name) where T : class
+        {
+            if (archive.GetEntry(name) is not { } entry)
+                return null;
+            using var stream = entry.Open();
+            return JsonSerializer.Deserialize<T>(stream);
+        }
+    }
+
+    internal static string ReadProjectName(string path)
+    {
+        try
+        {
+            using ZipArchive archive = ZipFile.OpenRead(path);
+            if (archive.GetEntry(MetadataFileName) is { } entry)
+            {
+                using var stream = entry.Open();
+                if (JsonSerializer.Deserialize<PackageMetadata>(stream)?.OriginalFilename is { Length: > 0 } name)
+                    return name;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Trace.TraceWarning("Could not read project name from {0}: {1}", path, ex.Message);
+        }
+        return Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>
