@@ -21,6 +21,10 @@ Using ImageMagick to via to correct perspective distortion in images.
 After the perspective distortion has been removed you can use the measure tools!
 ![Measure Tools on the corrected image of a piece of paper](Images/Measure.png)
 
+## V2 workspace refresh
+
+The [v2 roadmap](docs/v2/README.md) covers the ribbon, multi-document editor, and dockable panes. It includes the shared architecture and a checklist for each implementation milestone.
+
 ## Powered by Image Magick, Magick.NET, and OpenCV
 
 - **Magick.NET** - Image processing and transformation
