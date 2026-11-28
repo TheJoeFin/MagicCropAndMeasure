@@ -2671,14 +2671,15 @@ public partial class EditorSurface : UserControl, IMainWindowView
         return false;
     }
 
-    private void ZoomToFitBounds(Rect bounds)
+    private void ZoomToFitBounds(Rect bounds, bool compact = false)
     {
         if (MainGrid.ActualWidth <= 0 || MainGrid.ActualHeight <= 0 || bounds.IsEmpty)
             return;
 
-        const double paddingFactor = 0.85;
-        double availableWidth = MainGrid.ActualWidth * paddingFactor;
-        double availableHeight = MainGrid.ActualHeight * paddingFactor;
+        double paddingX = MainGrid.ActualWidth * 0.15;
+        double paddingY = MainGrid.ActualHeight * 0.15;
+        double availableWidth = MainGrid.ActualWidth - (compact ? Math.Min(paddingX, 24) : paddingX);
+        double availableHeight = MainGrid.ActualHeight - (compact ? Math.Min(paddingY, 24) : paddingY);
         double scale = Math.Clamp(
             Math.Min(availableWidth / bounds.Width, availableHeight / bounds.Height),
             MinZoom,
@@ -2714,7 +2715,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (imageWidth == 0 || imageHeight == 0)
             return;
 
-        ZoomToFitBounds(new Rect(0, 0, imageWidth, imageHeight));
+        ZoomToFitBounds(new Rect(0, 0, imageWidth, imageHeight), compact: documentSession is not null);
     }
 
     /// <summary>

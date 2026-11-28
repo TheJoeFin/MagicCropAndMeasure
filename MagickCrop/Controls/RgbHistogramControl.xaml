@@ -6,8 +6,9 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     mc:Ignorable="d"
     d:DesignHeight="100" d:DesignWidth="200">
-    <GroupBox Margin="8,4" Padding="0,4" Header="RGB Histogram">
+    <GroupBox x:Name="HistogramGroup" Margin="8,4" Padding="0,4" Header="RGB Histogram">
         <Border
+            x:Name="HistogramPlot"
             Height="80"
             Background="#111111"
             CornerRadius="4"
@@ -18,8 +19,8 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     FontSize="10"
-                    Foreground="#555555"
-                    Text="Load an image to view histogram" />
+                    Foreground="#AAAAAA"
+                    Text="No histogram data" />
                 <Canvas
                     x:Name="HistogramCanvas"
                     ClipToBounds="True"

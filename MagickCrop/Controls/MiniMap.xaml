@@ -8,6 +8,7 @@
     VerticalAlignment="Bottom"
     mc:Ignorable="d">
     <Border
+        x:Name="MapFrame"
         Padding="6"
         Background="#F01E2026"
         BorderBrush="#806A6D78"

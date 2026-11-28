@@ -27,6 +27,13 @@ public partial class MiniMap : UserControl
         InitializeComponent();
     }
 
+    internal void UseDockedLayout()
+    {
+        MapFrame.Padding = new Thickness(0);
+        MapFrame.CornerRadius = new CornerRadius(2);
+        MapFrame.Effect = null;
+    }
+
     /// <summary>
     /// Updates the map contents.
     /// </summary>

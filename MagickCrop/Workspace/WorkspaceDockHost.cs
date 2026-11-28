@@ -249,7 +249,7 @@ internal sealed class WorkspaceDockHost
         }
     };
 
-    private static LayoutAnchorablePane CreateRightPane() => new() { Name = RightPane, DockWidth = new GridLength(278) };
+    private static LayoutAnchorablePane CreateRightPane() => new() { Name = RightPane, DockWidth = new GridLength(244) };
 
     private sealed class Placement : ILayoutUpdateStrategy
     {

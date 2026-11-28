@@ -1,7 +1,9 @@
 using MagickCrop.Controls;
 using MagickCrop.Helpers;
+using MagickCrop.Models;
 using MagickCrop.Workspace;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -19,7 +21,12 @@ public partial class EditorSurface
     internal FrameworkElement? WorkspaceNavigator { get; private set; }
     internal bool WorkspaceAllowsOutsideHandles => allowHandlesOutsideImage;
     internal FrameworkElement? WorkspaceMeasurements { get; private set; }
-    private readonly TextBlock measurementSummary = new() { Margin = new(8), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock measurementSummary = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        ToolTip = "Select a measurement handle to inspect its value"
+    };
+    private readonly TextBlock measurementDetails = new() { TextWrapping = TextWrapping.Wrap };
     private UIElement? inspectedMeasurement;
 
     internal FrameworkElement PrepareWorkspaceOptions()
@@ -27,26 +34,38 @@ public partial class EditorSurface
         DetachFromPanel(BottomBorder);
         AdoptEditorResources(BottomBorder);
         BottomBorder.Visibility = Visibility.Visible;
-        BottomBorder.Padding = new Thickness(8);
+        BottomBorder.Padding = new Thickness(6);
+        BottomPane.RowDefinitions[0].Height = GridLength.Auto;
+        if (LegacyOptionsScroll.Content is UIElement optionsBody && LegacyOptionsScroll.Parent is Grid optionsGrid)
+        {
+            LegacyOptionsScroll.Content = null;
+            optionsGrid.Children.Remove(LegacyOptionsScroll);
+            Grid.SetRow(optionsBody, 1);
+            optionsGrid.Children.Add(optionsBody);
+        }
+        BottomBorder.Child = null;
+        BottomBorder.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = BottomPane };
         LegacyEditorHeader.Visibility = Visibility.Collapsed;
         LegacyToolsHeader.Visibility = Visibility.Collapsed;
+        LegacyMeasurementHint.Visibility = Visibility.Collapsed;
         SaveAndOpenDestFolderPanel.Visibility = Visibility.Collapsed;
         ToolCategories.Template = (ControlTemplate)Resources["WorkspaceToolSections"];
+        foreach (var section in new[] { TransformTabItem, EditImageTabItem })
+        {
+            if (section.Content is Panel options)
+                foreach (var command in options.Children.OfType<FrameworkElement>()
+                    .Where(item => item is MenuItem or Separator).ToArray())
+                    options.Children.Remove(command);
+        }
+        if (WhitePointPickerToggle.Parent is Panel pickers && pickers.Parent is GroupBox pickerGroup)
+            pickerGroup.Visibility = Visibility.Collapsed;
         if (MeasureToolsPanel.Parent is GroupBox measurementToolsGroup)
             measurementToolsGroup.Visibility = Visibility.Collapsed;
         foreach (var button in AllToolToggles())
             button.Visibility = Visibility.Collapsed;
 
-        DetachFromPanel(MeasurementButtonPanel);
-        AdoptEditorResources(MeasurementButtonPanel);
-        HideMeasurementsToggle.Visibility = Visibility.Collapsed;
-        CloseMeasurementButton.Visibility = Visibility.Collapsed;
-        var measurements = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new StackPanel { Children = { measurementSummary, MeasurementButtonPanel } }
-        };
-        WorkspaceMeasurements = measurements;
+        MeasurementButtonPanel.Visibility = Visibility.Collapsed;
+        PrepareWorkspaceMeasurements();
         RefreshWorkspaceMeasurementDetails();
         PrepareWorkspaceHistogram();
         PrepareWorkspaceMarkup();
@@ -59,27 +78,86 @@ public partial class EditorSurface
         return BottomBorder;
     }
 
+    private void PrepareWorkspaceMeasurements()
+    {
+        DetachFromPanel(SetImageScaleButton);
+        DetachFromPanel(ScaleInput);
+        DetachFromPanel(MeasurementUnits);
+        DetachFromPanel(DrawingOptionsPanel);
+
+        SetImageScaleButton.Width = 28;
+        SetImageScaleButton.Height = 26;
+        SetImageScaleButton.MinWidth = SetImageScaleButton.MinHeight = 0;
+        SetImageScaleButton.Margin = SetImageScaleButton.Padding = new Thickness(0);
+        SetImageScaleButton.Content = null;
+        SetImageScaleButton.Appearance = Wpf.Ui.Controls.ControlAppearance.Transparent;
+        AutomationProperties.SetName(SetImageScaleButton, "Set image scale");
+        DockPanel.SetDock(SetImageScaleButton, Dock.Right);
+
+        var title = new TextBlock { Text = "Calibration", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var calibrationHeader = new DockPanel { Margin = new Thickness(0, 4, 0, 0), Children = { SetImageScaleButton, title } };
+        var fields = new Grid();
+        fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        AddField(ScaleInput, "Scale (unit/px)", 0, new Thickness(0, 0, 4, 0));
+        AddField(MeasurementUnits, "Unit", 1, new Thickness(4, 0, 0, 0));
+
+        var body = new StackPanel
+        {
+            Margin = new Thickness(6),
+            Children = { measurementSummary, measurementDetails, calibrationHeader, fields, DrawingOptionsPanel }
+        };
+        measurementDetails.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        AdoptEditorResources(body);
+        WorkspaceMeasurements = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body };
+
+        void AddField(Control input, string label, int column, Thickness margin)
+        {
+            input.ClearValue(WidthProperty);
+            input.MinWidth = 0;
+            input.Margin = new Thickness(0);
+            input.HorizontalAlignment = HorizontalAlignment.Stretch;
+            var caption = new Label { Content = label, Target = input, FontSize = 11, Padding = new Thickness(0, 0, 0, 2) };
+            caption.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
+            var field = new StackPanel { Margin = margin, Children = { caption, input } };
+            Grid.SetColumn(field, column);
+            fields.Children.Add(field);
+        }
+    }
+
     private void PrepareWorkspaceNavigator()
     {
         CanvasNavigationBar.Visibility = Visibility.Collapsed;
         MainGrid.ContextMenu = null;
+        MainGrid.ClearValue(BackgroundProperty);
+        MainGrid.Style = (Style)Resources["WorkspaceCanvas"];
         DetachFromPanel(CanvasZoomSlider);
         DetachFromPanel(CanvasZoomText);
         DetachFromPanel(CanvasMiniMap);
 
         CanvasZoomSlider.ClearValue(WidthProperty);
-        CanvasZoomSlider.Margin = new Thickness(0, 4, 0, 8);
+        CanvasZoomSlider.Margin = new Thickness(6, 0, 6, 0);
+        CanvasZoomSlider.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetName(CanvasZoomSlider, "Zoom");
         CanvasZoomText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
         CanvasZoomText.Margin = new Thickness(0);
+        CanvasZoomText.TextAlignment = TextAlignment.Right;
         DockPanel.SetDock(CanvasZoomText, Dock.Right);
-        var zoomLabel = new TextBlock { Text = "Zoom" };
-        zoomLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        var zoomIcon = new Wpf.Ui.Controls.SymbolIcon
+        {
+            Symbol = Wpf.Ui.Controls.SymbolRegular.ZoomIn24,
+            FontSize = 15,
+            ToolTip = "Zoom",
+            VerticalAlignment = VerticalAlignment.Center
+        };
         var zoomHeader = new DockPanel
         {
-            Children = { CanvasZoomText, zoomLabel }
+            MinHeight = 24,
+            Children = { CanvasZoomText, zoomIcon, CanvasZoomSlider }
         };
 
-        CanvasMiniMap.Margin = new Thickness(0);
+        CanvasMiniMap.UseDockedLayout();
+        CanvasMiniMap.Margin = new Thickness(0, 5, 0, 0);
         CanvasMiniMap.HorizontalAlignment = HorizontalAlignment.Center;
         CanvasMiniMap.VerticalAlignment = VerticalAlignment.Top;
         WorkspaceNavigator = new ScrollViewer
@@ -87,8 +165,8 @@ public partial class EditorSurface
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new StackPanel
             {
-                Margin = new Thickness(8),
-                Children = { zoomHeader, CanvasZoomSlider, CanvasMiniMap }
+                Margin = new Thickness(6),
+                Children = { zoomHeader, CanvasMiniMap }
             }
         };
         showMiniMap = true;
@@ -327,7 +405,7 @@ public partial class EditorSurface
     {
         if (inspectedMeasurement is not null && !ShapeCanvas.Children.Contains(inspectedMeasurement))
             inspectedMeasurement = null;
-        string selected = inspectedMeasurement switch
+        string? selected = inspectedMeasurement switch
         {
             DistanceMeasurementControl control => $"Distance: {control.DistanceTextBlock.Text}",
             AngleMeasurementControl control => $"Angle: {control.AngleTextBlock.Text}",
@@ -335,50 +413,68 @@ public partial class EditorSurface
             PolygonMeasurementControl control => $"Polygon: {control.PolygonTextBlock.Text}",
             CircleMeasurementControl control => $"Circle: {control.CircleTextBlock.Text}",
             StrokeLengthDisplay control => $"Stroke length: {control.DistanceTextBlock.Text}",
-            HorizontalLineControl => "Horizontal guide selected",
-            VerticalLineControl => "Vertical guide selected",
-            ConstructionOverlayControl => "Construction selected",
-            _ => "Select a measurement handle to inspect it."
+            HorizontalLineControl => "Horizontal guide",
+            VerticalLineControl => "Vertical guide",
+            ConstructionOverlayControl => "Construction",
+            _ => null
         };
-        int count = measurementTools.Count + angleMeasurementTools.Count + rectangleMeasurementTools.Count +
-            circleMeasurementTools.Count + polygonMeasurementTools.Count + verticalLineControls.Count +
-            horizontalLineControls.Count + strokeMeasurements.Count;
-        measurementSummary.Text = $"{count} measurements and guides\n{selected}";
+        int measures = measurementTools.Count + angleMeasurementTools.Count + rectangleMeasurementTools.Count +
+            circleMeasurementTools.Count + polygonMeasurementTools.Count + strokeMeasurements.Count;
+        int guides = verticalLineControls.Count + horizontalLineControls.Count;
+        string measureCount = $"{measures} {(measures == 1 ? "measurement" : "measurements")}";
+        string guideCount = $"{guides} {(guides == 1 ? "guide" : "guides")}";
+        measurementSummary.Text = (measures, guides) switch
+        {
+            (0, 0) => "No measurements or guides",
+            (0, _) => guideCount,
+            (_, 0) => measureCount,
+            _ => $"{measureCount}, {guideCount}"
+        };
+        measurementDetails.Text = selected;
+        measurementDetails.Visibility = selected is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     internal string WorkspaceViewportStatus => workspacePointer is { } point
         ? $"{point.X:0}, {point.Y:0} px  |  {canvasScale.ScaleX:P0}" : $"{canvasScale.ScaleX:P0}";
 
-    internal string WorkspaceActiveTool => activeCanvasTool switch
+    internal (WorkspaceAction Action, string Label) WorkspaceActiveTool => activeCanvasTool switch
     {
-        CanvasTool.HorizontalGuide => "Horizontal guide",
-        CanvasTool.VerticalGuide => "Vertical guide",
-        CanvasTool.Ink => "Freehand length",
-        CanvasTool.ConstructionBoundary => "Find boundary point",
-        CanvasTool.ConstructionFace => "Select construction faces",
-        CanvasTool.ConstructionEdge => "Construction edge",
-        CanvasTool.ConstructionLine => "Construction line",
-        CanvasTool.ConstructionPoint => "Construction point",
-        not CanvasTool.None => activeCanvasTool.ToString(),
-        _ when isMarkupPenMode => "Markup pen",
-        _ when isMarkupHighlighterMode => "Highlighter",
-        _ when isMarkupSelectMode => "Select markup",
-        _ when isMarkupTextMode => "Markup text",
-        _ when isMarkupShapeMode => $"Markup {activeMarkupShapeType}",
-        _ when markupEditing && MarkupCanvas.IsHitTestVisible && MarkupCanvas.EditingMode == InkCanvasEditingMode.EraseByStroke => "Markup eraser",
-        _ when CropButtonPanel.Visibility == Visibility.Visible => "Crop",
-        _ when ResizeButtonsPanel.Visibility == Visibility.Visible => "Resize",
-        _ when isTriFoldMode => "Tri-fold",
-        _ when isUnWarpMode => "Un-warp",
-        _ when isEdgeCorrectionMode => "Edge correction",
-        _ when isGridStraightenMode => "Grid straighten",
-        _ when isRotateMode => "Precise rotation",
-        _ when TransformButtonPanel.Visibility == Visibility.Visible => "Perspective",
-        _ when isObjectEraseMode => "Object erase",
-        _ when isWhitePointPickerMode => "White point",
-        _ when isBlackPointPickerMode => "Black point",
-        _ when LocalAdjustmentCheckBox.IsChecked == true => "Local area",
-        _ => "Pan"
+        CanvasTool.Distance => (WorkspaceAction.Distance, "Distance"),
+        CanvasTool.Angle => (WorkspaceAction.Angle, "Angle"),
+        CanvasTool.Rectangle => (WorkspaceAction.Rectangle, "Rectangle"),
+        CanvasTool.Polygon => (WorkspaceAction.Polygon, "Polygon"),
+        CanvasTool.Circle => (WorkspaceAction.Circle, "Circle"),
+        CanvasTool.HorizontalGuide => (WorkspaceAction.HorizontalGuide, "Horizontal guide"),
+        CanvasTool.VerticalGuide => (WorkspaceAction.VerticalGuide, "Vertical guide"),
+        CanvasTool.Ink => (WorkspaceAction.MeasureInk, "Freehand length"),
+        CanvasTool.ConstructionBoundary => (WorkspaceAction.ConstructionBoundary, "Find boundary point"),
+        CanvasTool.ConstructionFace => (WorkspaceAction.ConstructionFace, "Select construction faces"),
+        CanvasTool.ConstructionEdge => (WorkspaceAction.ConstructionEdge, "Construction edge"),
+        CanvasTool.ConstructionLine => (WorkspaceAction.ConstructionLine, "Construction line"),
+        CanvasTool.ConstructionPoint => (WorkspaceAction.ConstructionPoint, "Construction point"),
+        _ when isMarkupPenMode => (WorkspaceAction.MarkupPen, "Markup pen"),
+        _ when isMarkupHighlighterMode => (WorkspaceAction.MarkupHighlighter, "Highlighter"),
+        _ when isMarkupSelectMode => (WorkspaceAction.MarkupSelect, "Select markup"),
+        _ when isMarkupTextMode => (WorkspaceAction.MarkupText, "Markup text"),
+        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Line => (WorkspaceAction.MarkupLine, "Markup line"),
+        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Arrow => (WorkspaceAction.MarkupArrow, "Markup arrow"),
+        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Rectangle => (WorkspaceAction.MarkupRectangle, "Markup rectangle"),
+        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Ellipse => (WorkspaceAction.MarkupEllipse, "Markup ellipse"),
+        _ when markupEditing && MarkupCanvas.IsHitTestVisible && MarkupCanvas.EditingMode == InkCanvasEditingMode.EraseByStroke
+            => (WorkspaceAction.MarkupEraser, "Markup eraser"),
+        _ when CropButtonPanel.Visibility == Visibility.Visible => (WorkspaceAction.Crop, "Crop"),
+        _ when ResizeButtonsPanel.Visibility == Visibility.Visible => (WorkspaceAction.Resize, "Resize"),
+        _ when isTriFoldMode => (WorkspaceAction.TriFold, "Tri-fold"),
+        _ when isUnWarpMode => (WorkspaceAction.UnWarp, "Un-warp"),
+        _ when isEdgeCorrectionMode => (WorkspaceAction.EdgeCorrection, "Edge correction"),
+        _ when isGridStraightenMode => (WorkspaceAction.GridStraighten, "Grid straighten"),
+        _ when isRotateMode => (WorkspaceAction.PreciseRotate, "Precise rotation"),
+        _ when TransformButtonPanel.Visibility == Visibility.Visible => (WorkspaceAction.Perspective, "Perspective"),
+        _ when isObjectEraseMode => (WorkspaceAction.ObjectErase, "Object erase"),
+        _ when isWhitePointPickerMode => (WorkspaceAction.WhitePicker, "White point"),
+        _ when isBlackPointPickerMode => (WorkspaceAction.BlackPicker, "Black point"),
+        _ when LocalAdjustmentCheckBox.IsChecked == true => (WorkspaceAction.LocalArea, "Local area"),
+        _ => (WorkspaceAction.Pan, "Pan")
     };
 
     private void ShowActualImageSize()

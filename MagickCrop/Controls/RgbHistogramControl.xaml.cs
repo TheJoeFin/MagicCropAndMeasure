@@ -51,6 +51,12 @@ public partial class RgbHistogramControl : UserControl
         InitializeComponent();
     }
 
+    internal void UseDockedLayout()
+    {
+        HistogramGroup.Content = null;
+        Content = HistogramPlot;
+    }
+
     private static void OnImagePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         ((RgbHistogramControl)d).LoadHistogramAsync((string?)e.NewValue);

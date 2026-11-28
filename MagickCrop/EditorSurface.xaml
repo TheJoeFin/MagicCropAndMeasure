@@ -21,6 +21,14 @@
         <ControlTemplate x:Key="WorkspaceToolSections" TargetType="TabControl">
             <ContentPresenter ContentSource="SelectedContent" />
         </ControlTemplate>
+        <Style x:Key="WorkspaceCanvas" TargetType="Grid">
+            <Setter Property="Background" Value="#363636" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style TargetType="Ellipse">
             <Setter Property="Height" Value="12" />
             <Setter Property="Width" Value="12" />
@@ -661,6 +669,7 @@
                         </StackPanel>
                     </StackPanel>
                     <ScrollViewer
+                        x:Name="LegacyOptionsScroll"
                         Grid.Row="1"
                         HorizontalScrollBarVisibility="Disabled"
                         VerticalScrollBarVisibility="Auto">
@@ -1380,6 +1389,7 @@
                                     </GroupBox>
 
                                     <TextBlock
+                                        x:Name="LegacyMeasurementHint"
                                         Margin="0,8"
                                         FontStyle="Italic"
                                         Text="Click and drag on the image to create measurements"

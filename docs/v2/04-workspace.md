@@ -37,9 +37,9 @@ Run the published preview from the repository root:
 & .\bld\WorkspacePreview\win-arm64-navigator-zoom\MagickCrop.exe
 ```
 
-Use `--legacy-workspace` or set `MAGICKCROP_WORKSPACE_PREVIEW=0` to opt out. `--workspace-preview` still selects the new workspace explicitly, but `--legacy-workspace` wins if both flags are present. Workspace layout, recents, and recovery are stored under `%LOCALAPPDATA%\MagickCrop\Workspace`; the layout never reopens documents. Tool Options, Measurements, Navigator, and Histogram can be moved independently of the active tab. The preview does not support floating documents; split document groups are not a verified preview workflow.
+Use `--legacy-workspace` or set `MAGICKCROP_WORKSPACE_PREVIEW=0` to opt out. `--workspace-preview` still selects the new workspace explicitly, but `--legacy-workspace` wins if both flags are present. Workspace layout, recents, and recovery are stored under `%LOCALAPPDATA%\MagickCrop\Workspace`; the layout never reopens documents. Options, Measurements, Navigator, and Histogram can be moved independently of the active tab. The preview does not support floating documents; split document groups are not a verified preview workflow.
 
-Navigator contains the active tab's zoom slider, percentage, and minimap. Reset view, fit commands, Actual size, and Allow outside are on the View ribbon instead of the floating Canvas bar. The workspace status bar and the legacy Canvas bar are unchanged.
+Navigator contains the active tab's zoom slider, percentage, and minimap. Zoom reset, fit commands, Actual size, and Allow handles outside image are on the View menu instead of the floating Canvas bar. The legacy Canvas bar is unchanged.
 
 | Workflow | Automated evidence |
 |---|---|

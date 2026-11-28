@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -27,13 +28,14 @@ public partial class WorkspaceShell : FluentWindow
     private readonly AppSettingsService appSettings;
     private readonly Dictionary<EditorDocumentSession, WorkspaceTab> tabs = [];
     private readonly WorkspaceDockHost dockHost;
-    private readonly WorkspacePane toolOptions = new("tool-options", "Tool Options");
-    private readonly WorkspacePane measurements = new("measurements", "Measurements");
+    private readonly WorkspacePane toolOptions = new("tool-options", "Options");
+    private readonly WorkspacePane measurements = new("measurements", "Measure");
     private readonly WorkspacePane navigator = new("navigator", "Navigator");
     private readonly WorkspacePane histogram = new("histogram", "Histogram");
     private readonly DispatcherTimer recoveryTimer;
     private readonly HashSet<Window> inputHosts = [];
     private WorkspaceTab? activeTab;
+    private WorkspaceAction? activeRailTool;
     private int openRequests;
     private bool checkingClose;
     private bool finishingClose;
@@ -55,7 +57,7 @@ public partial class WorkspaceShell : FluentWindow
         EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
         AddInputHost(this);
 
-        dockHost = new(Dock, [toolOptions, measurements, navigator, histogram]);
+        dockHost = new(Dock, [measurements, toolOptions, navigator, histogram]);
         dockHost.ActiveChanged += OnActiveChanged;
         dockHost.CloseRequested += tab => Dispatcher.InvokeAsync(() => CloseTabsAsync([tab]));
         Dock.LayoutFloatingWindowControlCreated += (_, _) => Dispatcher.InvokeAsync(BindFloatingHosts);
@@ -449,26 +451,63 @@ public partial class WorkspaceShell : FluentWindow
             UpdateStatus();
     }
 
+    private void CommandBar_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ExportShortcut.Visibility = e.NewSize.Width < 510 ? Visibility.Collapsed : Visibility.Visible;
+
     private void UpdateShell()
     {
         var tab = activeTab;
         Welcome.Visibility = tab is null ? Visibility.Visible : Visibility.Collapsed;
         AllowOutsideHandles.IsChecked = tab?.Surface.WorkspaceAllowsOutsideHandles == true;
-        UpdateStatus();
+        ToolRail.IsEnabled = tab is not null;
+        UpdateStatus(refreshToolRail: true);
         Run.NotifyCanExecuteChanged();
     }
 
-    private void UpdateStatus()
+    private void UpdateStatus(bool refreshToolRail = false)
     {
         var tab = activeTab;
         if (tab is null)
+        {
             WorkspaceStatus.Text = openRequests > 0 ? "Opening..." : "No document";
+            UpdateToolRail(null, refreshToolRail);
+        }
         else
         {
             var size = tab.Surface.ViewModel.ActualImageSize;
+            var tool = tab.Surface.WorkspaceActiveTool;
+            var snapshot = tab.Session.Snapshot;
+            string calibration = snapshot.Scale == 1 && string.Equals(snapshot.Units, "pixels", StringComparison.OrdinalIgnoreCase)
+                ? "Pixel units" : $"{snapshot.Scale:G4} {snapshot.Units}/px";
             var busy = tab.Surface.ViewModel.IsBusy ? tab.Surface.ViewModel.BusyMessage :
                 tab.Session.IsBusy ? "Writing snapshot..." : tab.Surface.WorkspaceViewportStatus;
-            WorkspaceStatus.Text = $"{size.Width:0} x {size.Height:0} px  |  {tab.Session.Snapshot.Scale:G4} {tab.Session.Snapshot.Units}  |  {busy}  |  {tab.Surface.WorkspaceActiveTool}";
+            WorkspaceStatus.Text = $"{size.Width:0} x {size.Height:0} px  |  {calibration}  |  {busy}  |  {tool.Label}";
+            UpdateToolRail(tool.Action, refreshToolRail);
+        }
+    }
+
+    private void UpdateToolRail(WorkspaceAction? action, bool force)
+    {
+        if (!force && action == activeRailTool)
+            return;
+
+        activeRailTool = action;
+        string? command = action?.ToString();
+        foreach (var item in ToolRail.Items.OfType<MenuItem>())
+        {
+            if (!item.HasItems)
+            {
+                item.IsChecked = Equals(item.CommandParameter, command);
+                continue;
+            }
+
+            bool groupActive = false;
+            foreach (var choice in item.Items.OfType<MenuItem>())
+            {
+                choice.IsChecked = Equals(choice.CommandParameter, command);
+                groupActive |= choice.IsChecked;
+            }
+            item.Tag = groupActive ? "Active" : null;
         }
     }
 
@@ -574,7 +613,7 @@ public partial class WorkspaceShell : FluentWindow
             await ExecuteAsync(command.ToString());
             return;
         }
-        if (activeTab is { } target && !KeyboardIsInEditor(target.Surface))
+        if (Keyboard.FocusedElement is not MenuItem && activeTab is { } target && !KeyboardIsInEditor(target.Surface))
             target.Surface.RouteWorkspaceKeyDown(sender, e);
     }
 

@@ -3,7 +3,6 @@ using MagickCrop.Workspace;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Data;
 
 namespace MagickCrop;
 
@@ -16,17 +15,13 @@ public partial class EditorSurface
     {
         DetachFromPanel(EditHistogram);
         AdoptEditorResources(EditHistogram);
+        EditHistogram.UseDockedLayout();
         AutomationProperties.SetName(EditHistogram, "RGB histogram");
-        var rasterSize = new TextBlock { Margin = new(0, 4, 0, 4) };
-        rasterSize.SetBinding(TextBlock.TextProperty, new Binding(nameof(ViewModel.ActualImageSize))
+        WorkspaceHistogram = new Border
         {
-            Source = ViewModel,
-            StringFormat = "Raster: {0} px"
-        });
-        WorkspaceHistogram = new StackPanel
-        {
-            Margin = new(8),
-            Children = { rasterSize, EditHistogram }
+            Padding = new Thickness(6),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = EditHistogram
         };
     }
 

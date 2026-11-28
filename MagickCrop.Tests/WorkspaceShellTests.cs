@@ -4,7 +4,9 @@ using MagickCrop.Services;
 using MagickCrop.Workspace;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -31,6 +33,112 @@ public sealed class WorkspaceShellTests
     }
 
     [TestMethod]
+    public void CompactChromeFitsMinimumWidthAndRailTracksTheActiveDocument()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-CompactChrome-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var root = DetachShellRoot(shell);
+            root.Width = shell.MinWidth;
+            root.Height = shell.MinHeight;
+            using var source = new HwndSource(new HwndSourceParameters("Compact workspace chrome", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                source.RootVisual = root;
+                await LayoutAsync();
+
+                var quickButtons = shell.QuickCommands.Children.OfType<Wpf.Ui.Controls.Button>().ToArray();
+                Assert.IsTrue(quickButtons.All(button => button.Icon is not null && AutomationProperties.GetName(button).Length > 0));
+                AssertShortcutsFit();
+                Assert.IsFalse(shell.ExportShortcut.IsVisible, "Export should move to the File menu in a narrow window.");
+                root.Width = 800;
+                await LayoutAsync();
+                AssertShortcutsFit();
+                Assert.IsTrue(shell.ExportShortcut.IsVisible, "Export should return to the command bar when there is room.");
+                Assert.IsTrue(shell.ToolRail.ActualWidth <= 36);
+                Assert.IsFalse(shell.ToolRail.IsEnabled);
+
+                var actions = MenuActions(shell.CommandMenu).Concat(MenuActions(shell.ToolRail))
+                    .Concat(quickButtons.Select(button => (string)button.CommandParameter));
+                CollectionAssert.AreEquivalent(Enum.GetNames<WorkspaceAction>(), actions.Distinct().ToArray());
+                var fileMenu = (MenuItem)shell.CommandMenu.Items[0];
+                fileMenu.IsSubmenuOpen = true;
+                await LayoutAsync();
+                Assert.IsTrue(fileMenu.Items.OfType<MenuItem>().Single(item => Equals(item.CommandParameter, "Export")).IsVisible);
+                fileMenu.IsSubmenuOpen = false;
+
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "calibration-v1.mcm")));
+                await LayoutAsync();
+                var first = shell.DockHost.Active!;
+                Assert.IsTrue(shell.ToolRail.IsEnabled);
+                var pan = Tool("Pan");
+                var distance = Tool("Distance");
+                var shapes = Tool("Shapes and guides");
+                var angle = shapes.Items.OfType<MenuItem>().Single(item => Equals(item.CommandParameter, "Angle"));
+                Assert.IsTrue(pan.IsChecked);
+                Assert.AreSame(shell.Run, angle.Command);
+                shapes.IsSubmenuOpen = true;
+                await LayoutAsync();
+                Assert.IsTrue(((Popup)shapes.Template.FindName("PART_Popup", shapes)).IsOpen);
+                Assert.IsTrue(angle.IsCheckable && angle.IsVisible);
+                shapes.IsSubmenuOpen = false;
+
+                await shell.Run.ExecuteAsync("Angle");
+                Assert.IsTrue(angle.IsChecked);
+                Assert.AreEqual("Active", shapes.Tag);
+                Assert.IsFalse(pan.IsChecked);
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "legacy-defaults.mcm")));
+                Assert.IsTrue(pan.IsChecked);
+                Assert.IsFalse(angle.IsChecked);
+
+                await shell.Run.ExecuteAsync("Distance");
+                Assert.IsTrue(distance.IsChecked);
+                shell.DockHost.Activate(first);
+                Assert.IsTrue(angle.IsChecked);
+                Assert.IsFalse(distance.IsChecked);
+                await shell.Run.ExecuteAsync("Pan");
+                Assert.IsTrue(pan.IsChecked);
+                Assert.IsNull(shapes.Tag);
+                Assert.IsTrue(await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray()));
+                await LayoutAsync();
+                Assert.IsTrue(shell.Welcome.IsVisible);
+                Assert.IsFalse(shell.ToolRail.IsEnabled);
+                Assert.IsNotEmpty(shell.Recents);
+            }
+            finally
+            {
+                source.RootVisual = null;
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+
+            MenuItem Tool(string name) => shell.ToolRail.Items.OfType<MenuItem>().Single(item => Equals(item.Header, name));
+
+            void AssertShortcutsFit()
+            {
+                var lastShortcut = shell.QuickCommands.Children.OfType<Wpf.Ui.Controls.Button>().Last(button => button.IsVisible);
+                double shortcutEdge = lastShortcut.TranslatePoint(new Point(lastShortcut.ActualWidth, 0), root).X;
+                Assert.IsTrue(shortcutEdge <= root.ActualWidth,
+                    $"Shortcuts extend to {shortcutEdge:F0} in a {root.ActualWidth:F0} DIP window.");
+                Assert.IsTrue(shell.CommandBar.ActualHeight <= 34, "Commands consumed more than one compact row.");
+            }
+
+            async Task LayoutAsync()
+            {
+                root.UpdateLayout();
+                await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+            }
+
+            static IEnumerable<string> MenuActions(ItemsControl menu) => menu.Items.OfType<MenuItem>()
+                .SelectMany(item => item.CommandParameter is string action ? [action] : MenuActions(item));
+        });
+    }
+
+    [TestMethod]
     public void DockedPanesRenderTheActiveEditorsControls()
     {
         WpfTestDispatcher.Run(async () =>
@@ -53,6 +161,11 @@ public sealed class WorkspaceShellTests
                 var first = shell.DockHost.Active!;
                 long revision = first.Session.Revision;
                 await AssertPanesAsync(first.Surface);
+                await shell.Run.ExecuteAsync("Fit");
+                var viewport = first.Surface.MainGrid.RenderSize;
+                var imageSize = first.Surface.ImageGrid.RenderSize;
+                double zoom = first.Surface.canvasScale.ScaleX;
+                Assert.AreEqual(24, Math.Min(viewport.Width - imageSize.Width * zoom, viewport.Height - imageSize.Height * zoom), 0.1);
                 first.Surface.CanvasZoomSlider.Value = 1.7;
                 Assert.AreEqual(1.7, first.Surface.canvasScale.ScaleX, 0.0001);
                 Assert.AreEqual(1.7.ToString("P0"), first.Surface.CanvasZoomText.Text);
@@ -113,6 +226,12 @@ public sealed class WorkspaceShellTests
                         Assert.IsTrue(view.IsAncestorOf(surface.CanvasZoomText) && surface.CanvasZoomText.IsVisible);
                         Assert.IsTrue(view.IsAncestorOf(surface.CanvasMiniMap) && surface.CanvasMiniMap.IsVisible);
                     }
+                    if (id == "measurements")
+                    {
+                        Assert.IsTrue(view.IsAncestorOf(surface.ScaleInput) && view.IsAncestorOf(surface.MeasurementUnits));
+                        Assert.AreEqual(surface.ScaleInput.TranslatePoint(new Point(), view).Y,
+                            surface.MeasurementUnits.TranslatePoint(new Point(), view).Y, 1);
+                    }
                 }
             }
 
@@ -126,7 +245,7 @@ public sealed class WorkspaceShellTests
     }
 
     [TestMethod]
-    public void ViewRibbonSharesThePersistedHandleBoundsPreferenceAcrossTabs()
+    public void ViewMenuSharesThePersistedHandleBoundsPreferenceAcrossTabs()
     {
         WpfTestDispatcher.Run(async () =>
         {
@@ -512,5 +631,15 @@ public sealed class WorkspaceShellTests
             LayoutAnchorable Pane(string id) => shell.Dock.Layout.Descendents().OfType<LayoutAnchorable>()
                 .Single(pane => pane.ContentId == id);
         });
+    }
+
+    private static Grid DetachShellRoot(WorkspaceShell shell)
+    {
+        var root = shell.ShellRoot;
+        shell.Content = null;
+        var shellPanel = (DockPanel)root.Children[0];
+        shellPanel.Children.Remove(shellPanel.Children.OfType<Wpf.Ui.Controls.TitleBar>().Single());
+        root.DataContext = shell;
+        return root;
     }
 }
