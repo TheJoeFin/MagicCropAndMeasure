@@ -1,9 +1,11 @@
 ﻿using MagickCrop.Behaviors;
+using MagickCrop.Helpers;
 using MagickCrop.Workspace;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Storage.Streams;
@@ -16,7 +18,9 @@ namespace MagickCrop;
 
 public partial class App : Application
 {
+    private readonly UnhandledExceptionPolicy failures = UnhandledExceptionPolicy.ForCurrentUser();
     private bool useWorkspace;
+    private bool reportingFailure;
 
     public App()
     {
@@ -25,6 +29,10 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Registered before any window exists, so a startup failure is logged and still ends the process.
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         base.OnStartup(e);
         new Wpf.Ui.ThemeService().SetTheme(ApplicationTheme.Dark);
         ApplicationAccentColorManager.Apply((Color)ColorConverter.ConvertFromString("#0066FF"));
@@ -44,6 +52,62 @@ public partial class App : Application
             return;
 
         CreateWindow().Show();
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        bool hasVisibleWindow = Windows.OfType<Window>().Any(window => window.IsVisible);
+        bool keepRunning = failures.ShouldContinue(e.Exception, useWorkspace, hasVisibleWindow, DateTimeOffset.UtcNow);
+        string? log = failures.Log(keepRunning ? "Unhandled UI exception; the app kept running" : "Unhandled UI exception; the app is closing", e.Exception);
+        if (!keepRunning)
+            return;
+
+        // Keep the process, and every other tab, alive. Recovery snapshots cover the document that failed.
+        e.Handled = true;
+        if (reportingFailure)
+            return;
+        reportingFailure = true;
+        string message = e.Exception.Message;
+        Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                ShowFailure(message, log);
+            }
+            finally
+            {
+                reportingFailure = false;
+            }
+        }, DispatcherPriority.Background);
+    }
+
+    // The last-resort dialog uses the system message box: the failure may have broken the shell's own dialog host.
+    private void ShowFailure(string message, string? log)
+    {
+        string text = "Something went wrong, but your open documents are still available. " +
+            "Save your work, then restart Magick Crop & Measure if anything looks wrong." +
+            $"{Environment.NewLine}{Environment.NewLine}{message}" +
+            (log is null ? "" : $"{Environment.NewLine}{Environment.NewLine}Details were saved to {log}");
+        var owner = Windows.OfType<Window>().FirstOrDefault(window => window.IsActive && window.IsVisible)
+            ?? Windows.OfType<Window>().FirstOrDefault(window => window.IsVisible);
+        if (owner is not null)
+            MessageBox.Show(owner, text, "Magick Crop & Measure", MessageBoxButton.OK, MessageBoxImage.Error);
+        else
+            MessageBox.Show(text, "Magick Crop & Measure", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
+    // Raised on the finalizer thread: log only.
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        failures.Log("Unobserved task exception", e.Exception);
+        e.SetObserved();
+    }
+
+    // Raised on the failing thread, and the process always ends afterwards: log only.
+    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception exception)
+            failures.Log("Unhandled exception; the process is ending", exception);
     }
 
     internal static bool ShouldUseWorkspace(string[] args, string? setting) =>
