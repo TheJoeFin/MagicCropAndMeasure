@@ -85,23 +85,32 @@ public class MagickCropMeasurementPackage
         }
     }
 
-    internal static string ReadProjectName(string path)
+    /// <summary>
+    /// Reads the display name of a project archive. Returns false when the file could not be opened as a
+    /// project: it is not a zip, has no image, or its metadata is unreadable.
+    /// </summary>
+    internal static bool TryReadProjectName(string path, out string name)
     {
+        name = Path.GetFileNameWithoutExtension(path);
         try
         {
             using ZipArchive archive = ZipFile.OpenRead(path);
+            if (archive.GetEntry(ImageFileName) is null)
+                throw new InvalidDataException("The project does not contain an image.");
             if (archive.GetEntry(MetadataFileName) is { } entry)
             {
                 using var stream = entry.Open();
-                if (JsonSerializer.Deserialize<PackageMetadata>(stream)?.OriginalFilename is { Length: > 0 } name)
-                    return name;
+                if (JsonSerializer.Deserialize<PackageMetadata>(stream)?.OriginalFilename is { Length: > 0 } original)
+                    name = original;
             }
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or JsonException or NotSupportedException)
         {
             Trace.TraceWarning("Could not read project name from {0}: {1}", path, ex.Message);
+            return false;
         }
-        return Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>

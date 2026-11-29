@@ -190,7 +190,8 @@ public partial class App : Application
                     : await OpenFileAsync(window, temporaryBitmap);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ImageMagick.MagickException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ImageMagick.MagickException
+            or System.Runtime.InteropServices.COMException or InvalidDataException or ArgumentException or System.Text.Json.JsonException)
         {
             Trace.TraceError("Could not open shared content: {0}", ex.Message);
         }

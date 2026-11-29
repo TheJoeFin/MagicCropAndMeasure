@@ -14,7 +14,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using System.Xml;
 using Wpf.Ui.Appearance;
 using FluentWindow = Wpf.Ui.Controls.FluentWindow;
 
@@ -107,14 +106,19 @@ public partial class WorkspaceShell : FluentWindow
                         editor.ViewModel.OriginalFilePath = target.Snapshot.ImagePath;
                     editor.PrepareWorkspaceViews();
                     var tab = new WorkspaceTab(target, editor);
-                    tabs.Add(target, tab);
                     target.PropertyChanged += OnSessionChanged;
                     editor.ViewModel.PropertyChanged += OnEditorChanged;
                     editor.WorkspaceStatusChanged += OnViewportChanged;
                     editor.WorkspaceCapabilitiesChanged += OnEditorCapabilitiesChanged;
+                    // Register last so a failed load never leaves a tab behind.
+                    tabs.Add(target, tab);
                 }
                 catch
                 {
+                    target.PropertyChanged -= OnSessionChanged;
+                    editor.ViewModel.PropertyChanged -= OnEditorChanged;
+                    editor.WorkspaceStatusChanged -= OnViewportChanged;
+                    editor.WorkspaceCapabilitiesChanged -= OnEditorCapabilitiesChanged;
                     editor.DetachDocument();
                     throw;
                 }
@@ -539,9 +543,9 @@ public partial class WorkspaceShell : FluentWindow
             using var stream = File.OpenRead(storage.LayoutPath);
             dockHost.Restore(stream);
         }
-        catch (Exception ex) when (IsFileFailure(ex) ||
-            ex is XmlException or InvalidOperationException or NotSupportedException or FormatException or OverflowException)
+        catch (Exception ex) when (!UnhandledExceptionPolicy.IsCritical(ex))
         {
+            // The layout is only a preference. Fall back, and keep the file in case a newer build wrote it.
             layoutCanAutosave = false;
             dockHost.Reset();
             Report($"Using the default panes. The saved layout could not be restored: {ex.Message}");
@@ -626,6 +630,8 @@ public partial class WorkspaceShell : FluentWindow
         Trace.TraceInformation(message);
     }
 
+    // InvalidDataException is not an IOException; ZipFile throws it for truncated or non-zip files.
     private static bool IsFileFailure(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or MagickException;
+        ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or MagickException
+            or InvalidDataException or NotSupportedException;
 }

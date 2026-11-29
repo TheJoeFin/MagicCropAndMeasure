@@ -4,6 +4,7 @@ using MagickCrop.Models.MeasurementControls;
 using MagickCrop.Services;
 using MagickCrop.Workspace;
 using System.IO;
+using System.IO.Compression;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -737,6 +738,141 @@ public sealed class WorkspaceShellTests
             LayoutAnchorable Pane(string id) => shell.Dock.Layout.Descendents().OfType<LayoutAnchorable>()
                 .Single(pane => pane.ContentId == id);
         });
+    }
+
+    [TestMethod]
+    public void CorruptProjectOpenReportsFailureWithoutThrowing()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-Corrupt-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            string notZip = Path.Combine(scratch, "broken.mcm");
+            File.WriteAllText(notZip, "not a zip");
+            string noImage = Path.Combine(scratch, "no-image.mcm");
+            WriteArchiveWithoutImage(noImage);
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var dock = shell.DockHost;
+            try
+            {
+                Assert.IsFalse(await shell.OpenAsync(notZip));
+                Assert.IsEmpty(dock.Tabs);
+                Assert.Contains("Could not open 'broken.mcm'", shell.WorkspaceFeedback.Text);
+
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "calibration-v1.mcm")));
+                var open = dock.Active!;
+                long revision = open.Session.Revision;
+                foreach (string bad in new[] { notZip, noImage })
+                {
+                    Assert.IsFalse(await shell.OpenAsync(bad));
+                    Assert.Contains($"Could not open '{Path.GetFileName(bad)}'", shell.WorkspaceFeedback.Text);
+                    Assert.AreSame(open, dock.Active);
+                    CollectionAssert.AreEqual(new[] { open }, dock.Tabs.ToArray());
+                }
+                Assert.AreEqual(revision, open.Session.Revision);
+                Assert.IsTrue(File.Exists(notZip) && File.Exists(noImage));
+
+                // A failed open must not leave a session or tab behind that a later open of the same path would reuse.
+                File.Copy(Path.Combine(fixtures, "legacy-defaults.mcm"), notZip, overwrite: true);
+                Assert.IsTrue(await shell.OpenAsync(notZip));
+                Assert.HasCount(2, dock.Tabs);
+                Assert.AreNotSame(open, dock.Active);
+            }
+            finally
+            {
+                foreach (var tab in dock.Tabs.Where(tab => tab.Session.IsDirty).ToArray())
+                    await tab.Session.SaveAsync(Path.Combine(scratch, $"{tab.Session.Id:N}.mcm"), recovery: false);
+                await shell.CloseTabsAsync(dock.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void UnsupportedLayoutVersionFallsBackWithoutThrowingOrOverwriting()
+    {
+        WpfTestDispatcher.Run(() =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-Layout-").FullName;
+            var storage = new WorkspaceStorage(scratch);
+            const string future = "<MagickCropWorkspace version=\"2\"><LayoutRoot/></MagickCropWorkspace>";
+            File.WriteAllText(storage.LayoutPath, future);
+            var shell = new WorkspaceShell(storage);
+            try
+            {
+                shell.RestoreLayout(); // must not throw
+                Assert.Contains("not supported", shell.WorkspaceFeedback.Text);
+                shell.Close();
+                Assert.AreEqual(future, File.ReadAllText(storage.LayoutPath));
+            }
+            finally
+            {
+                Directory.Delete(scratch, recursive: true);
+            }
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    public void LayoutWithoutADocumentAreaFallsBackToLivePanes()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-NoDocuments-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            var storage = new WorkspaceStorage(scratch);
+            var shell = new WorkspaceShell(storage);
+            var dock = shell.DockHost;
+            bool closed = false;
+            try
+            {
+                using (var layout = new MemoryStream())
+                {
+                    dock.Save(layout);
+                    layout.Position = 0;
+                    var xml = XElement.Load(layout);
+                    xml.Descendants("LayoutDocumentPane").Remove();
+                    Assert.HasCount(3, xml.Descendants("LayoutAnchorable"));
+                    xml.Save(storage.LayoutPath);
+                }
+                string saved = File.ReadAllText(storage.LayoutPath);
+
+                shell.RestoreLayout(); // must not throw
+                Assert.Contains("no document area", shell.WorkspaceFeedback.Text);
+                var live = shell.Dock.Layout;
+                Assert.IsNotEmpty(live.Descendents().OfType<LayoutDocumentPane>());
+                var anchorables = live.Descendents().OfType<LayoutAnchorable>().ToArray();
+                Assert.HasCount(3, anchorables);
+                foreach (var pane in dock.Panes)
+                    Assert.AreSame(pane, anchorables.Single(item => item.ContentId == pane.Id).Content, pane.Id);
+
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "calibration-v1.mcm")));
+                Assert.HasCount(1, dock.Tabs);
+                Assert.IsTrue(await shell.CloseTabsAsync(dock.Tabs.ToArray()));
+                shell.Close();
+                closed = true;
+                Assert.AreEqual(saved, File.ReadAllText(storage.LayoutPath));
+            }
+            finally
+            {
+                if (!closed)
+                {
+                    foreach (var tab in dock.Tabs.Where(tab => tab.Session.IsDirty).ToArray())
+                        await tab.Session.SaveAsync(Path.Combine(scratch, $"{tab.Session.Id:N}.mcm"), recovery: false);
+                    await shell.CloseTabsAsync(dock.Tabs.ToArray());
+                    shell.Close();
+                }
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    internal static void WriteArchiveWithoutImage(string path)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        using var writer = new StreamWriter(archive.CreateEntry("metadata.json").Open());
+        writer.Write("{}");
     }
 
     private static Grid DetachShellRoot(WorkspaceShell shell)

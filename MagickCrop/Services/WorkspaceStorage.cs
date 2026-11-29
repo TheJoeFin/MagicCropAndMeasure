@@ -48,8 +48,9 @@ internal sealed class WorkspaceStorage(string root)
             foreach (var file in new DirectoryInfo(RecoveryDirectory).EnumerateFiles("*.mcm")
                 .OrderByDescending(entry => entry.LastWriteTimeUtc).Take(RecentLimit))
             {
-                var name = MagickCrop.Models.MeasurementControls.MagickCropMeasurementPackage.ReadProjectName(file.FullName);
-                yield return (file.FullName, WorkspaceOpenKind.Recovery, $"{name} (recovery)");
+                // Skip a damaged file, but leave it on disk: recovery data is only deleted by a user action.
+                if (MagickCrop.Models.MeasurementControls.MagickCropMeasurementPackage.TryReadProjectName(file.FullName, out var name))
+                    yield return (file.FullName, WorkspaceOpenKind.Recovery, $"{name} (recovery)");
             }
         }
 
