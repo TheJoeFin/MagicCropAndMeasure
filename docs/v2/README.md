@@ -18,7 +18,7 @@ The goal is to make the canvas the center of the app: find a command in the ribb
 
 Read the [workspace design and architecture](workspace-design.md) before implementing a milestone. It defines what each surface owns, which state belongs to a document, and which contracts must survive the refresh.
 
-The [whole-app coverage plan](coverage.md) tracks automated evidence and remaining workflow, platform, and release checks.
+The [whole-app coverage plan](coverage.md) tracks automated evidence and remaining workflow, platform, and release checks. The [workflow review](workflow-review.md) counts the steps in the main photo-to-output scenarios and lists the remaining usability findings.
 
 ## How to resume in a new session
 
