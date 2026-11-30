@@ -24,28 +24,21 @@ public static class LensMetadataHelper
             if (exif is null)
                 return null;
 
-            string? make = exif.GetValue(ExifTag.Make)?.ToString();
-            string? model = exif.GetValue(ExifTag.Model)?.ToString();
-            string? lensModel = exif.GetValue(ExifTag.LensModel)?.ToString();
-            string? lensMake = exif.GetValue(ExifTag.LensMake)?.ToString();
-
-            double? focal = null;
-            var fl = exif.GetValue(ExifTag.FocalLength)?.ToString();
-            if (fl is not null && double.TryParse(fl, out double fld)) focal = fld;
-
-            double? fnum = null;
-            var fn = exif.GetValue(ExifTag.FNumber)?.ToString();
-            if (fn is not null && double.TryParse(fn, out double fnd)) fnum = fnd;
-
-            int? orientation = null;
-            var orient = exif.GetValue(ExifTag.Orientation)?.ToString();
-            if (orient is not null && int.TryParse(orient, out int o)) orientation = o;
-
-            return new LensMetadata(make, model, lensMake, lensModel, focal, fnum, orientation);
+            return new LensMetadata(
+                exif.GetValue(ExifTag.Make)?.Value,
+                exif.GetValue(ExifTag.Model)?.Value,
+                exif.GetValue(ExifTag.LensMake)?.Value,
+                exif.GetValue(ExifTag.LensModel)?.Value,
+                ReadRational(exif.GetValue(ExifTag.FocalLength)?.Value),
+                ReadRational(exif.GetValue(ExifTag.FNumber)?.Value),
+                exif.GetValue(ExifTag.Orientation)?.Value);
         }
         catch (Exception)
         {
             return null;
         }
     }
+
+    private static double? ReadRational(Rational? value) =>
+        value is { Denominator: > 0 } number ? number.ToDouble() : null;
 }
