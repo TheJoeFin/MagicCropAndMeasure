@@ -41,16 +41,16 @@ public class AspectRatioItemTests
     {
         WpfTestDispatcher.Run(() =>
         {
-            AspectRatioPicker picker = new(AspectRatioItem.GetStandardAspectRatios(), [],
-                selectedRatio: null, defaultRatioId: null, originalRatio: null);
+            AspectRatioPicker picker = new(AspectRatioItem.GetStandardAspectRatios(regionUsesLetter: true), [],
+                selectedRatio: null, defaultRatioId: null, originalRatio: null, regionUsesLetter: true);
             Window window = new() { Content = picker, Width = 800, Height = 650, ShowInTaskbar = false };
             window.Show();
             try
             {
                 window.UpdateLayout();
-                var list = UIElementAutomationPeer.CreatePeerForElement(picker.StandardRatioList);
-                string name = list.GetChildren()!.First().GetName();
-                Assert.AreEqual("Original, Original image aspect ratio", name);
+                var rows = UIElementAutomationPeer.CreatePeerForElement(picker.RatioList).GetChildren()!;
+                Assert.AreEqual("Documents, expanded, 6 sizes", rows[0].GetName());
+                Assert.AreEqual("US Letter, 8.5 × 11 in", rows[1].GetName());
             }
             finally
             {
@@ -61,14 +61,37 @@ public class AspectRatioItemTests
     }
 
     [TestMethod]
-    public void StandardRatiosHaveUniqueIdsAndUsableValues()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void StandardRatiosHaveUniqueIdsAndUsableValues(bool regionUsesLetter)
     {
-        List<AspectRatioItem> ratios = AspectRatioItem.GetStandardAspectRatios();
+        List<AspectRatioItem> ratios = AspectRatioItem.GetStandardAspectRatios(regionUsesLetter);
 
         Assert.HasCount(ratios.Count, ratios.Select(ratio => ratio.Id).Distinct());
         Assert.IsTrue(ratios.All(ratio => !string.IsNullOrWhiteSpace(ratio.Id)));
         Assert.IsTrue(ratios.All(ratio => double.IsFinite(ratio.RatioValue) && ratio.RatioValue > 0));
         Assert.IsFalse(ratios.Any(ratio => ratio.AspectRatioEnum == AspectRatio.Custom));
+        Assert.IsTrue(ratios.Where(ratio => ratio.RealWorldUnits is not null).All(ratio =>
+            Math.Abs(ratio.RealWorldHeight!.Value / ratio.RealWorldWidth!.Value - ratio.RatioValue) < 1e-9),
+            "A size's ratio must match the dimensions it calibrates with.");
+    }
+
+    [TestMethod]
+    public void SizesMadeInBothSystemsUseTheRegionsVersion()
+    {
+        AspectRatioItem letterBoard = AspectRatioItem.GetStandardAspectRatios(true).Single(item => item.Id == "board-4x6-landscape");
+        AspectRatioItem metricBoard = AspectRatioItem.GetStandardAspectRatios(false).Single(item => item.Id == "board-4x6-landscape");
+
+        Assert.AreEqual((6.0, 4.0, "ft"), (letterBoard.RealWorldWidth!.Value, letterBoard.RealWorldHeight!.Value, letterBoard.RealWorldUnits));
+        Assert.AreEqual((180.0, 120.0, "cm"), (metricBoard.RealWorldWidth!.Value, metricBoard.RealWorldHeight!.Value, metricBoard.RealWorldUnits));
+        Assert.AreEqual("120 × 180 cm board, landscape", metricBoard.Text);
+        Assert.AreEqual("3.37 × 2.125 in", AspectRatioCatalog.Dimensions(
+            AspectRatioItem.GetStandardAspectRatios(true).Single(item => item.Id == "id-card-landscape")));
+        Assert.AreEqual("A7 index card", AspectRatioCatalog.FamilyOf("index-3x5-portrait")!.TitleFor(regionUsesLetter: false));
+
+        Assert.IsTrue(AspectRatioItem.GetStandardAspectRatios(true).Any(item => item.Id == "index-5x8-portrait"));
+        Assert.IsFalse(AspectRatioItem.GetStandardAspectRatios(false).Any(item => item.Id == "index-5x8-portrait"),
+            "Metric regions get A-series index cards; A5 is already listed as paper.");
     }
 
     [TestMethod]

@@ -27,7 +27,7 @@
             <Polygon
                 x:Name="Polygon"
                 d:Points="5,5 -2,16 18,16 15,5"
-                Stroke="white"
+                Stroke="{DynamicResource TextFillColorPrimaryBrush}"
                 StrokeThickness="2">
                 <Polygon.RenderTransformOrigin>
                     <Point X="0.5" Y="0.5" />
@@ -45,7 +45,7 @@
             <Polygon
                 x:Name="RectanglePoly"
                 d:Points="-6,-6 -6,6 6,6 6,-6"
-                Stroke="white"
+                Stroke="{DynamicResource TextFillColorPrimaryBrush}"
                 StrokeThickness="2" />
         </Canvas>
     </Grid>

@@ -106,6 +106,10 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     public UndoRedo UndoRedo => ViewModel.UndoRedo;
     private AspectRatioItem? selectedAspectRatio;
+    // The project the picker last chose a ratio for. The legacy shell reuses one editor for every image it
+    // opens, so a choice made for an earlier image is treated like a default.
+    private string? aspectRatioChosenForProject;
+    private bool aspectRatioChosenInDialog;
     private readonly ObservableCollection<DistanceMeasurementControl> measurementTools = [];
     private DistanceMeasurementControl? activeMeasureControl;
     private readonly ObservableCollection<AngleMeasurementControl> angleMeasurementTools = [];
@@ -2313,7 +2317,10 @@ public partial class EditorSurface : UserControl, IMainWindowView
             appSettings.CustomAspectRatios,
             selectedAspectRatio,
             appSettings.DefaultAspectRatioId,
-            originalRatio);
+            originalRatio,
+            CurrentPerspectiveOutline(),
+            appSettings.RecentAspectRatioIds,
+            cropAndScale: AlsoCropAndScaleCheckBox.IsChecked == true);
 
         ContentDialog dialog = new()
         {
@@ -2327,12 +2334,22 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         picker.SelectedRatioChanged += (_, _) =>
             dialog.IsPrimaryButtonEnabled = picker.SelectedRatio is not null;
+        picker.AcceptRequested += (_, _) =>
+        {
+            if (picker.SelectedRatio is not null)
+                dialog.Hide(ContentDialogResult.Primary);
+        };
 
         ContentDialogResult result = await dialog.ShowAsync();
         if (result != ContentDialogResult.Primary || picker.SelectedRatio is null)
             return;
 
         appSettings.CustomAspectRatios = picker.SavedRatios.ToList();
+        // Only listed sizes count as recent; a measured shape belongs to one photo.
+        if (GetAvailableAspectRatios().Any(item => item.Id == picker.SelectedRatio.Id))
+            appSettings.RememberAspectRatio(picker.SelectedRatio.Id);
+        aspectRatioChosenInDialog = true;
+        aspectRatioChosenForProject = ViewModel.CurrentProjectId;
 
         switch (picker.DefaultChoice)
         {
@@ -2350,6 +2367,44 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         appSettings.Save();
         SetSelectedAspectRatio(picker.SelectedRatio);
+    }
+
+    /// <summary>The perspective corners as the picker shows them, or null before there are four.</summary>
+    private PerspectiveOutline? CurrentPerspectiveOutline()
+    {
+        if (lines?.Points is not { Count: 4 } points || MainImage.ActualWidth <= 0 || MainImage.ActualHeight <= 0)
+            return null;
+
+        // Measured the way CorrectDistortion sizes its output: image pixels per displayed unit.
+        double pixelsPerUnit = MainImage.Source is BitmapSource bitmap ? bitmap.PixelWidth / MainImage.ActualWidth : 0;
+        return new PerspectiveOutline(
+            [.. points],
+            new Size(MainImage.ActualWidth, MainImage.ActualHeight),
+            pixelsPerUnit,
+            MainImage.Source);
+    }
+
+    /// <summary>
+    /// A default ratio is stored in one orientation. Until the user picks a ratio for this document, turn it
+    /// to match the outline, so a default of US Letter portrait does not squash a landscape page.
+    /// </summary>
+    private bool AspectRatioChosenForThisDocument =>
+        aspectRatioChosenInDialog && aspectRatioChosenForProject == ViewModel.CurrentProjectId;
+
+    private void OrientDefaultRatioToOutline()
+    {
+        if (AspectRatioChosenForThisDocument || selectedAspectRatio is null || CurrentPerspectiveOutline() is not { } outline)
+            return;
+
+        bool? portrait = AspectRatioCatalog.ClearOrientation(
+            AspectRatioEstimator.EstimateHeightOverWidth(outline.Corners, outline.DisplaySize));
+        if (portrait is null)
+            return;
+
+        AspectRatioItem oriented = AspectRatioCatalog.Oriented(
+            selectedAspectRatio, portrait.Value, AspectRatioItem.GetStandardAspectRatios());
+        if (!ReferenceEquals(oriented, selectedAspectRatio))
+            SetSelectedAspectRatio(oriented);
     }
 
     private void SetSelectedAspectRatio(AspectRatioItem? item)
@@ -3351,8 +3406,14 @@ public partial class EditorSurface : UserControl, IMainWindowView
         perspectiveOutlineImagePath = ViewModel.ImagePath;
         await RunTransformDetectionAsync(placeOutline);
 
+        // A measured shape belongs to the photo it was measured on.
+        if (selectedAspectRatio?.Id == AspectRatioPicker.MeasuredId && !AspectRatioChosenForThisDocument)
+            InitializeAspectRatioSelection();
+
         if (selectedAspectRatio is null)
             await ChooseAspectRatioAsync(source);
+        else
+            OrientDefaultRatioToOutline();
     }
 
     /// <summary>
