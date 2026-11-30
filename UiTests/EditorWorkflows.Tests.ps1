@@ -1,7 +1,14 @@
-function Select-RailTool($Context, [string] $Group, [string] $Choice, [string] $Label) {
-    $rail = Assert-Visible $Context $Group
-    $null = Invoke-Ui $Context click --at (Get-Point $rail 0.91 0.5)
-    Invoke-Element $Context $Choice
+function Select-RailTool($Context, [string] $Group, [string] $Choice, [string] $Action, [string] $Label) {
+    # A tall enough window unfolds the group into one-click tiles; otherwise the tool is in the group's flyout.
+    $tile = try { Get-UiElement $Context "${Action}RailTile" } catch { $null }
+    if ($tile -and !$tile.isOffscreen -and $tile.height -gt 0) {
+        $null = Invoke-Ui $Context click --at (Get-Point $tile 0.5 0.5)
+    }
+    else {
+        $rail = Assert-Visible $Context $Group
+        $null = Invoke-Ui $Context click --at (Get-Point $rail 0.91 0.5)
+        Invoke-Element $Context $Choice
+    }
     Wait-Element $Context 'ActiveToolTitle' -Contains $Label
 }
 
@@ -104,7 +111,7 @@ $cases += @(
         New-CropImage $photo
         $process = Start-Workspace $c @($photo)
         Wait-Element $c 'WorkspaceStatus' -Contains '320 x 240 px'
-        Select-RailTool $c 'TransformToolsRail' 'PerspectiveRailChoice' 'Perspective'
+        Select-RailTool $c 'TransformToolsRail' 'PerspectiveRailChoice' 'Perspective' 'Perspective'
         # A new profile has no default ratio, so the picker opens once before the outline is used.
         Invoke-Element $c 'Classic Landscape 4:3, 4 wide by 3 high'
         Invoke-Element $c 'PrimaryButton'
@@ -150,7 +157,7 @@ $cases += @(
     @{ Suite = 'Transforms'; Name = 'resize-preview-cancel-and-commit'; Run = {
         param($c)
         $process = Open-Png $c
-        Select-RailTool $c 'TransformToolsRail' 'ResizeRailChoice' 'Resize'
+        Select-RailTool $c 'TransformToolsRail' 'ResizeRailChoice' 'Resize' 'Resize'
         $null = Invoke-Ui $c click 'WidthTextBox'
         Send-Keys $c 'ctrl+a 160'
         Wait-Element $c 'HeightTextBox' -Contains '120'
@@ -158,7 +165,7 @@ $cases += @(
         Wait-Element $c 'ApplyResizeButton' -Gone
         Wait-Element $c 'WorkspaceStatus' -Contains '320 x 240 px'
         Assert-Equal ([bool]::Parse((Get-UiProperty $c 'UndoShortcut' 'IsEnabled'))) $false 'Canceled resize'
-        Select-RailTool $c 'TransformToolsRail' 'ResizeRailChoice' 'Resize'
+        Select-RailTool $c 'TransformToolsRail' 'ResizeRailChoice' 'Resize' 'Resize'
         $null = Invoke-Ui $c click 'WidthTextBox'
         Send-Keys $c 'ctrl+a 160'
         Wait-Element $c 'HeightTextBox' -Contains '120'
@@ -175,7 +182,7 @@ $cases += @(
     @{ Suite = 'Transforms'; Name = 'precise-rotation-reset-cancel-apply-and-undo'; Run = {
         param($c)
         $null = Open-Png $c
-        Select-RailTool $c 'TransformToolsRail' 'PreciseRotateRailChoice' 'Precise rotation'
+        Select-RailTool $c 'TransformToolsRail' 'PreciseRotateRailChoice' 'PreciseRotate' 'Precise rotation'
         $null = Invoke-Ui $c click 'RotateAngleNumberBox'
         Send-Keys $c 'ctrl+a 30 tab'
         Wait-Element $c 'RotateAngleNumberBox' -Value '30'
@@ -189,7 +196,7 @@ $cases += @(
         Wait-Element $c 'WorkspaceStatus' -Contains '320 x 240 px'
         Assert-Equal ([bool]::Parse((Get-UiProperty $c 'UndoShortcut' 'IsEnabled'))) $false 'Canceled rotation'
 
-        Select-RailTool $c 'TransformToolsRail' 'PreciseRotateRailChoice' 'Precise rotation'
+        Select-RailTool $c 'TransformToolsRail' 'PreciseRotateRailChoice' 'PreciseRotate' 'Precise rotation'
         $null = Invoke-Ui $c click 'RotateAngleNumberBox'
         Send-Keys $c 'ctrl+a 30 tab'
         Wait-Element $c 'RotateAngleNumberBox' -Value '30'
@@ -220,11 +227,11 @@ $cases += @(
         Wait-Element $c 'ActiveToolTitle' -Contains 'Rectangle'
         Drag-Image $c 0.45 0.18 0.69 0.34
         Wait-Element $c 'MeasurementSummary' -Contains '2 measurements'
-        Select-RailTool $c 'ShapesRail' 'CircleRailChoice' 'Circle'
+        Select-RailTool $c 'ShapesRail' 'CircleRailChoice' 'Circle' 'Circle'
         Drag-Image $c 0.73 0.64 0.82 0.64
         Wait-Element $c 'MeasurementSummary' -Contains '3 measurements'
 
-        Select-RailTool $c 'ShapesRail' 'PolygonRailChoice' 'Polygon'
+        Select-RailTool $c 'ShapesRail' 'PolygonRailChoice' 'Polygon' 'Polygon'
         Click-Image $c 0.19 0.53
         Click-Image $c 0.40 0.57
         Click-Image $c 0.32 0.73
@@ -235,13 +242,13 @@ $cases += @(
         Send-Keys $c 'ctrl+y'
         Wait-Element $c 'MeasurementSummary' -Contains '4 measurements'
 
-        Select-RailTool $c 'ShapesRail' 'FreehandRailChoice' 'Freehand length'
+        Select-RailTool $c 'ShapesRail' 'FreehandRailChoice' 'MeasureInk' 'Freehand length'
         Drag-Image $c 0.83 0.22 0.83 0.45
         Wait-Element $c 'MeasurementSummary' -Contains '5 measurements'
-        Select-RailTool $c 'ShapesRail' 'HorizontalGuideRailChoice' 'Horizontal guide'
+        Select-RailTool $c 'ShapesRail' 'HorizontalGuideRailChoice' 'HorizontalGuide' 'Horizontal guide'
         Click-Image $c 0.42 0.86
         Wait-Element $c 'MeasurementSummary' -Contains '5 measurements, 1 guide'
-        Select-RailTool $c 'ShapesRail' 'VerticalGuideRailChoice' 'Vertical guide'
+        Select-RailTool $c 'ShapesRail' 'VerticalGuideRailChoice' 'VerticalGuide' 'Vertical guide'
         Click-Image $c 0.92 0.51
         Wait-Element $c 'MeasurementSummary' -Contains '5 measurements, 2 guides'
 
@@ -275,7 +282,7 @@ $cases += @(
     @{ Suite = 'Geometry'; Name = 'construction-connects-shared-points-and-undoes-an-edge'; Run = {
         param($c)
         $process = Open-Png $c
-        Select-RailTool $c 'ConstructionToolsRail' 'ConnectPointsRailChoice' 'Construction line'
+        Select-RailTool $c 'ConstructionToolsRail' 'ConnectPointsRailChoice' 'ConstructionLine' 'Construction line'
         Click-Image $c 0.23 0.23
         Click-Image $c 0.49 0.23
         Click-Image $c 0.49 0.52
@@ -300,9 +307,9 @@ $cases += @(
         Send-Keys $c 'vk=0x50'
         Wait-Element $c 'ActiveToolTitle' -Contains 'Markup pen'
         Drag-Image $c 0.22 0.19 0.64 0.19
-        Select-RailTool $c 'MarkupToolsRail' 'HighlighterRailChoice' 'Highlighter'
+        Select-RailTool $c 'MarkupToolsRail' 'HighlighterRailChoice' 'MarkupHighlighter' 'Highlighter'
         Drag-Image $c 0.23 0.51 0.64 0.51
-        Select-RailTool $c 'MarkupToolsRail' 'MarkupArrowRailChoice' 'Markup arrow'
+        Select-RailTool $c 'MarkupToolsRail' 'MarkupArrowRailChoice' 'MarkupArrow' 'Markup arrow'
         Drag-Image $c 0.24 0.71 0.61 0.79
         $file = Save-EditorProject $c $process 'markup-before-erase.mcm'
         $saved = Read-McmMeasurements $file
@@ -315,7 +322,7 @@ $cases += @(
         Assert-Equal $saved.MarkupStrokes[0].IsHighlighter $false 'Pen styling'
         Assert-Equal $saved.MarkupStrokes[1].IsHighlighter $true 'Highlighter styling'
 
-        Select-RailTool $c 'MarkupToolsRail' 'EraserRailChoice' 'Markup eraser'
+        Select-RailTool $c 'MarkupToolsRail' 'EraserRailChoice' 'MarkupEraser' 'Markup eraser'
         Drag-Image $c 0.44 0.13 0.44 0.25
         $erased = Save-EditorProject $c $process 'markup-erased.mcm'
         $saved = Read-McmMeasurements $erased

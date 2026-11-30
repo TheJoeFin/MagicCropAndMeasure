@@ -37,7 +37,7 @@ cleans up its own remaining app processes and exits nonzero on any failure.
 
 | Suite | Real desktop assertions |
 |---|---|
-| `Appearance` | Welcome text and action names, visibility and non-overlap; sampled rendered text contrast; File/View access, split tool rail and active hint at the `460 × 480` DIP minimum. |
+| `Appearance` | Welcome text and action names, visibility and non-overlap; sampled rendered text contrast; File/View access, folded split tool rail and active hint at the `460 × 480` DIP minimum. Other suites pick rail tools from one-click tiles when the window is tall enough to unfold the group, and otherwise from the flyout. |
 | `Documents` | Ctrl+O and the Windows file picker; warm forwarding and duplicate tab activation; recents and thumbnail persistence; dismissible error for a malformed project; canceled window exit versus canceled Close All; untouched calibrated projects stay clean. |
 | `Editing` | Canvas distance drag, Ctrl+Z/Ctrl+Shift+Z, calibrated units and distance, text input that must not trigger tools, Ctrl+S with archive verification and reopen, and Ctrl+E with PNG measurement pixels, options/picker cancellation, and JPEG encoding checks. |
 | `Recovery` | Autosave and restart after forced termination; save a restored document without changing the source; defer, select one of two recovery copies, and cancel or confirm discard. |
