@@ -59,7 +59,16 @@ public record AspectRatioItem
         && double.IsFinite(item.RatioValue)
         && item.RatioValue > 0;
 
-    public static List<AspectRatioItem> GetStandardAspectRatios() =>
+    /// <summary>
+    /// Every listed size in both orientations. Sizes made in both inch and metric versions use the region's
+    /// version; <paramref name="regionUsesLetter"/> defaults to the user's region.
+    /// </summary>
+    public static List<AspectRatioItem> GetStandardAspectRatios(bool? regionUsesLetter = null) =>
+        [.. GetPredefinedAspectRatios(),
+         .. AspectRatioCatalog.CreateItems(regionUsesLetter ?? AspectRatioCatalog.CurrentRegionUsesLetter())];
+
+    // The first sizes, written out so their IDs, enum values and text stay exactly as saved settings know them.
+    private static List<AspectRatioItem> GetPredefinedAspectRatios() =>
         [
             new AspectRatioItem
             {

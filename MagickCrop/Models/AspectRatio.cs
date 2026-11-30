@@ -17,4 +17,6 @@ public enum AspectRatio
     ClassicPortrait3By4 = 12,
     WidescreenLandscape16By9 = 13,
     WidescreenPortrait9By16 = 14,
+    /// <summary>A listed size generated from <see cref="Models.AspectRatioCatalog"/>, identified by its ID.</summary>
+    Preset = 15,
 }
