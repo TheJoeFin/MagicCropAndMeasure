@@ -546,6 +546,33 @@ public sealed class WorkspaceImageWorkflowTests
     }
 
     [TestMethod]
+    [DataRow("PreciseRotate", "RotateAngleNumberBox", "-179.9")]
+    [DataRow("GridStraighten", "GridStraightenRowsBox", "12")]
+    [DataRow("GridStraighten", "GridStraightenColsBox", "12")]
+    public void CompactNumberBoxesLeaveRoomForTheirValues(string action, string box, string widestValue)
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateLandmarks(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            await shell.Run.ExecuteAsync(action);
+            var input = (Wpf.Ui.Controls.NumberBox)editor.FindName(box);
+            input.Value = double.Parse(widestValue, System.Globalization.CultureInfo.InvariantCulture);
+            await input.Dispatcher.InvokeAsync(input.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            Assert.IsTrue(input.IsVisible, $"{box} is shown in the options strip.");
+            Assert.AreEqual(widestValue, input.Text);
+
+            // A centred box sizes its text area to the text, up to whatever the box leaves free.
+            var textHost = (FrameworkElement)input.Template.FindName("PART_ContentHost", input);
+            var text = new FormattedText(input.Text, System.Globalization.CultureInfo.CurrentCulture,
+                input.FlowDirection, new Typeface(input.FontFamily, input.FontStyle, input.FontWeight, input.FontStretch),
+                input.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(input).PixelsPerDip);
+            Assert.IsGreaterThanOrEqualTo(text.WidthIncludingTrailingWhitespace, textHost.ActualWidth,
+                $"{box} shows {textHost.ActualWidth:F1} of the {text.WidthIncludingTrailingWhitespace:F1} DIP its value needs.");
+        });
+    }
+
+    [TestMethod]
     public void OpeningExifOrientedImagePreservesLandmarksAndLeavesSourceUnchanged()
     {
         using var scratch = new TestDirectory();

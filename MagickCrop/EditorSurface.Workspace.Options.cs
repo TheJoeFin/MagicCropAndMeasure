@@ -256,6 +256,13 @@ public partial class EditorSurface
         control.Height = 26;
         control.MinHeight = control.MinWidth = 0;
         control.Padding = new Thickness(4, 1, 4, 1);
+        if (control is NumberBox number)
+        {
+            // At strip widths the inline spin buttons and clear button leave no room for the
+            // value itself, so the box showed nothing and a click on it hit a spin button.
+            number.SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden;
+            number.ClearButtonEnabled = false;
+        }
         AutomationProperties.SetName(control, label);
         return control;
     }
