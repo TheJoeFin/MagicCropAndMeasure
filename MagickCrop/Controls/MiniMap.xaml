@@ -31,7 +31,7 @@
             MouseLeftButtonUp="MapHost_MouseLeftButtonUp"
             MouseMove="MapHost_MouseMove"
             ToolTip="Drag to pan the canvas">
-            <Rectangle Fill="#FF2A2D33" />
+            <Rectangle x:Name="MapBackground" Fill="#FF2A2D33" />
             <Image x:Name="MiniImage" Stretch="Fill" />
             <Path
                 x:Name="OutsideDim"
@@ -44,7 +44,7 @@
                 IsHitTestVisible="False"
                 Stroke="#0066FF"
                 StrokeThickness="1.5" />
-            <Border BorderBrush="#59FFFFFF" BorderThickness="1" />
+            <Border x:Name="MapOutline" BorderBrush="#59FFFFFF" BorderThickness="1" />
         </Grid>
     </Border>
 </UserControl>

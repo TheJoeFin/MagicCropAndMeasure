@@ -9,6 +9,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -16,6 +18,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Wpf.Ui.Appearance;
 using FluentWindow = Wpf.Ui.Controls.FluentWindow;
+using InfoBarSeverity = Wpf.Ui.Controls.InfoBarSeverity;
 
 namespace MagickCrop.Workspace;
 
@@ -34,7 +37,7 @@ public partial class WorkspaceShell : FluentWindow
     private readonly HashSet<Window> inputHosts = [];
     private WorkspaceTab? activeTab;
     private WorkspaceAction? activeRailTool;
-    private int openRequests;
+    private readonly List<string> openRequests = [];
     private bool checkingClose;
     private bool finishingClose;
     private bool layoutCanAutosave = true;
@@ -50,6 +53,7 @@ public partial class WorkspaceShell : FluentWindow
         this.appSettings = appSettings ?? Singleton<AppSettingsService>.Instance;
         Run = new(ExecuteAsync, CanExecute, AsyncRelayCommandOptions.AllowConcurrentExecutions);
         OpenRecent = new(OpenRecentAsync);
+        RemoveRecent = new(RemoveRecentAsync);
         InitializeComponent();
         DataContext = this;
         EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
@@ -67,7 +71,7 @@ public partial class WorkspaceShell : FluentWindow
         UpdateShell();
     }
 
-    private void FirstLoad(object sender, RoutedEventArgs e)
+    private async void FirstLoad(object sender, RoutedEventArgs e)
     {
         Loaded -= FirstLoad;
         SystemThemeWatcher.Watch(this, Wpf.Ui.Controls.WindowBackdropType.None);
@@ -75,9 +79,10 @@ public partial class WorkspaceShell : FluentWindow
         ApplicationThemeManager.ApplySystemTheme();
         UpdateDockTheme();
         RestoreLayout();
-        UpdateRecents();
+        await UpdateRecentsAsync();
         CheckCameraAvailability();
         recoveryTimer.Start();
+        await OfferRecoveryAsync();
     }
 
     private void OnThemeChanged(ApplicationTheme theme, Color accent) => UpdateDockTheme();
@@ -92,7 +97,8 @@ public partial class WorkspaceShell : FluentWindow
                 AtomicFile.Delete(path);
             return false;
         }
-        openRequests++;
+        string openingName = Path.GetFileName(path);
+        openRequests.Add(openingName);
         UpdateShell();
         try
         {
@@ -101,7 +107,13 @@ public partial class WorkspaceShell : FluentWindow
                 var editor = new EditorSurface(isolated: true, appSettings) { HostingWindow = this };
                 try
                 {
-                    await editor.LoadDocumentAsync(target, input, project, recovery: kind == WorkspaceOpenKind.Recovery);
+                    if (kind == WorkspaceOpenKind.Recovery && storage.IsRecoveryPath(input))
+                    {
+                        if (!storage.IsOrphanedRecovery(input))
+                            throw new IOException("That recovery file is no longer available.");
+                        target.RecoveredFrom = input;
+                    }
+                    await editor.LoadDocumentAsync(target, input, project, kind);
                     if (kind == WorkspaceOpenKind.TemporaryImage)
                         editor.ViewModel.OriginalFilePath = target.Snapshot.ImagePath;
                     editor.PrepareWorkspaceViews();
@@ -109,6 +121,7 @@ public partial class WorkspaceShell : FluentWindow
                     target.PropertyChanged += OnSessionChanged;
                     editor.ViewModel.PropertyChanged += OnEditorChanged;
                     editor.WorkspaceStatusChanged += OnViewportChanged;
+                    editor.WorkspaceNoticeRaised += OnEditorNotice;
                     editor.WorkspaceCapabilitiesChanged += OnEditorCapabilitiesChanged;
                     // Register last so a failed load never leaves a tab behind.
                     tabs.Add(target, tab);
@@ -118,6 +131,7 @@ public partial class WorkspaceShell : FluentWindow
                     target.PropertyChanged -= OnSessionChanged;
                     editor.ViewModel.PropertyChanged -= OnEditorChanged;
                     editor.WorkspaceStatusChanged -= OnViewportChanged;
+                    editor.WorkspaceNoticeRaised -= OnEditorNotice;
                     editor.WorkspaceCapabilitiesChanged -= OnEditorCapabilitiesChanged;
                     editor.DetachDocument();
                     throw;
@@ -131,18 +145,18 @@ public partial class WorkspaceShell : FluentWindow
                 dockHost.Add(opened);
 
             if (kind == WorkspaceOpenKind.File)
-                RememberRecent(path);
+                await RememberRecentAsync(path, opened);
             Report($"Opened {session.DisplayName}.");
             return true;
         }
         catch (Exception ex) when (IsFileFailure(ex))
         {
-            Report($"Could not open '{Path.GetFileName(path)}': {ex.Message}");
+            Report($"Could not open '{Path.GetFileName(path)}': {ex.Message}", InfoBarSeverity.Error);
             return false;
         }
         finally
         {
-            openRequests--;
+            openRequests.Remove(openingName);
             UpdateShell();
         }
     }
@@ -159,6 +173,7 @@ public partial class WorkspaceShell : FluentWindow
             {
                 case WorkspaceAction.Open:
                     var picker = new OpenFileDialog { Filter = OpenFilter, Multiselect = true };
+                    AppProfile.IsolateFileDialog(picker);
                     if (picker.ShowDialog(this) == true)
                         foreach (var path in picker.FileNames)
                             await OpenAsync(path);
@@ -195,7 +210,7 @@ public partial class WorkspaceShell : FluentWindow
                     await CloseTabsAsync([target!]);
                     break;
                 case WorkspaceAction.CloseAll:
-                    await CloseTabsAsync(dockHost.Tabs.ToArray());
+                    await CloseTabsAsync(dockHost.Tabs.ToArray(), closeApproved: true);
                     break;
                 case WorkspaceAction.Navigator:
                     dockHost.ShowPane(navigator.Id);
@@ -226,7 +241,7 @@ public partial class WorkspaceShell : FluentWindow
         }
         catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
         {
-            Report($"Could not complete {action}: {ex.Message}");
+            Report($"Could not complete {action}: {ex.Message}", InfoBarSeverity.Error);
         }
     }
 
@@ -253,14 +268,15 @@ public partial class WorkspaceShell : FluentWindow
         };
     }
 
-    private async Task<bool> SaveAsync(WorkspaceTab tab, bool saveAs)
+    internal async Task<bool> SaveAsync(WorkspaceTab tab, bool saveAs, string? destination = null)
     {
         tab.Surface.CommitPendingMarkupTextEdit();
         tab.Surface.FlushDocumentEdits();
-        string? path = tab.Session.ExplicitSavePath;
-        if (saveAs || path is null)
+        string? path = destination ?? tab.Session.ExplicitSavePath;
+        if (path is null || saveAs && destination is null)
         {
             var picker = new SaveFileDialog { Filter = "Magick Crop Project|*.mcm", DefaultExt = ".mcm", FileName = tab.Session.DisplayName };
+            AppProfile.IsolateFileDialog(picker);
             if (picker.ShowDialog(this) != true)
                 return false;
             path = picker.FileName;
@@ -268,26 +284,31 @@ public partial class WorkspaceShell : FluentWindow
 
         try
         {
+            if (storage.IsRecoveryPath(path))
+                throw new IOException("Choose a destination outside the workspace recovery folder.");
             await documents.SaveAsync(tab.Session, path);
             tab.Surface.ViewModel.SavedPath = path;
-            RememberRecent(path);
             if (!tab.Session.IsDirty)
                 storage.ForgetRecovery(tab.Session);
+            else
+                storage.ForgetRecoveredSource(tab.Session);
+            await RememberRecentAsync(path, tab);
             Report($"Saved {Path.GetFileName(path)}.");
             return true;
         }
         catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
         {
-            Report($"Could not save {tab.Session.DisplayName}: {ex.Message}");
+            Report($"Could not save {tab.Session.DisplayName}: {ex.Message}", InfoBarSeverity.Error);
             return false;
         }
     }
 
-    internal async Task<bool> CloseTabsAsync(IReadOnlyList<WorkspaceTab> closing)
+    internal async Task<bool> CloseTabsAsync(IReadOnlyList<WorkspaceTab> closing,
+        Func<WorkspaceTab, Task<WorkspaceCloseChoice>>? ask = null, bool closeApproved = false)
     {
-        if (checkingClose || closing.Any(tab => tab.Session.IsBusy || tab.Surface.ViewModel.IsBusy))
+        if (checkingClose || !closeApproved && closing.Any(IsBusy))
         {
-            Report("A document operation is still pending. Try closing again when it finishes.");
+            Report("A document operation is still pending. Try closing again when it finishes.", InfoBarSeverity.Warning);
             return false;
         }
         checkingClose = true;
@@ -300,25 +321,23 @@ public partial class WorkspaceShell : FluentWindow
             {
                 if (!tabs.ContainsKey(tab.Session))
                     continue;
+                await tab.Session.WaitForRecoveryAsync();
+                if (IsBusy(tab))
+                {
+                    Report($"{tab.Session.DisplayName} is busy. Try closing again when it finishes.", InfoBarSeverity.Warning);
+                    return false;
+                }
                 tab.Surface.CancelWorkspaceGesture();
                 tab.Surface.CommitPendingMarkupTextEdit();
                 tab.Surface.FlushDocumentEdits();
-                if (!await WorkspaceDocuments.ApproveCloseAsync(tab.Session, () => AskToCloseAsync(tab), () => SaveAsync(tab, saveAs: false)))
+                if (!await WorkspaceDocuments.ApproveCloseAsync(tab.Session, () => (ask ?? AskToCloseAsync)(tab), () => SaveAsync(tab, saveAs: false)))
                     return false;
+                if (closeApproved)
+                    await RemoveTabAsync(tab);
             }
-            foreach (var tab in closing)
-            {
-                if (!tabs.Remove(tab.Session))
-                    continue;
-                tab.Session.PropertyChanged -= OnSessionChanged;
-                tab.Surface.ViewModel.PropertyChanged -= OnEditorChanged;
-                tab.Surface.WorkspaceStatusChanged -= OnViewportChanged;
-                tab.Surface.WorkspaceCapabilitiesChanged -= OnEditorCapabilitiesChanged;
-                dockHost.Remove(tab);
-                tab.Surface.DetachDocument();
-                storage.ForgetRecovery(tab.Session);
-                await documents.RemoveAsync(tab.Session);
-            }
+            if (!closeApproved)
+                foreach (var tab in closing)
+                    await RemoveTabAsync(tab);
             return true;
         }
         finally
@@ -329,6 +348,23 @@ public partial class WorkspaceShell : FluentWindow
             checkingClose = false;
             UpdateShell();
         }
+    }
+
+    private static bool IsBusy(WorkspaceTab tab) => tab.Session.IsBusy || tab.Surface.ViewModel.IsBusy;
+
+    private async Task RemoveTabAsync(WorkspaceTab tab)
+    {
+        if (!tabs.Remove(tab.Session))
+            return;
+        tab.Session.PropertyChanged -= OnSessionChanged;
+        tab.Surface.ViewModel.PropertyChanged -= OnEditorChanged;
+        tab.Surface.WorkspaceStatusChanged -= OnViewportChanged;
+        tab.Surface.WorkspaceNoticeRaised -= OnEditorNotice;
+        tab.Surface.WorkspaceCapabilitiesChanged -= OnEditorCapabilitiesChanged;
+        dockHost.Remove(tab);
+        tab.Surface.DetachDocument();
+        storage.ForgetRecovery(tab.Session);
+        await documents.RemoveAsync(tab.Session);
     }
 
     private async Task<WorkspaceCloseChoice> AskToCloseAsync(WorkspaceTab tab)
@@ -351,11 +387,11 @@ public partial class WorkspaceShell : FluentWindow
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!finishingClose && (dockHost.Tabs.Count != 0 || openRequests > 0 || capturingPhoto))
+        if (!finishingClose && (dockHost.Tabs.Count != 0 || openRequests.Count > 0 || capturingPhoto))
         {
             e.Cancel = true;
-            if (openRequests > 0 || capturingPhoto)
-                Report("Wait for the import to finish before exiting.");
+            if (openRequests.Count > 0 || capturingPhoto)
+                Report("Wait for the import to finish before exiting.", InfoBarSeverity.Warning);
             else if (!checkingClose)
                 Dispatcher.InvokeAsync(CloseWindowAsync);
         }
@@ -378,6 +414,7 @@ public partial class WorkspaceShell : FluentWindow
         finishingClose = true;
         recoveryTimer.Stop();
         recoveryTimer.Tick -= RecoverDirtyTabs;
+        storage.Dispose();
         SaveLayout(explicitCommand: false);
         ApplicationThemeManager.Changed -= OnThemeChanged;
         foreach (var host in inputHosts.ToArray())
@@ -403,7 +440,7 @@ public partial class WorkspaceShell : FluentWindow
                     }
                     catch (Exception ex) when (IsFileFailure(ex))
                     {
-                        Report($"Could not recover {tab.Session.DisplayName}: {ex.Message}");
+                        Report($"Could not recover {tab.Session.DisplayName}: {ex.Message}", InfoBarSeverity.Error);
                     }
                 }
         }
@@ -429,8 +466,6 @@ public partial class WorkspaceShell : FluentWindow
         measurements.View.Show(next?.Surface.WorkspaceMeasurements);
         navigator.View.Show(next?.Surface.WorkspaceNavigator);
         histogram.View.Show(next?.Surface.WorkspaceHistogram);
-        if (next is null)
-            UpdateRecents();
         UpdateShell();
     }
 
@@ -443,6 +478,8 @@ public partial class WorkspaceShell : FluentWindow
 
     private void OnEditorChanged(object? sender, PropertyChangedEventArgs e) => UpdateShell();
     private void OnEditorCapabilitiesChanged(object? sender, EventArgs e) => Run.NotifyCanExecuteChanged();
+    private void OnEditorNotice(object? sender, (string Message, InfoBarSeverity Severity) notice) =>
+        Report(notice.Message, notice.Severity);
     private void OnViewportChanged(object? sender, EventArgs e)
     {
         if (sender == activeTab?.Surface)
@@ -465,9 +502,10 @@ public partial class WorkspaceShell : FluentWindow
     private void UpdateStatus(bool refreshToolRail = false)
     {
         var tab = activeTab;
+        OpenProgress.Visibility = openRequests.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (tab is null)
         {
-            WorkspaceStatus.Text = openRequests > 0 ? "Opening..." : "No document";
+            WorkspaceStatus.Text = "No document";
             UpdateToolRail(null, refreshToolRail);
         }
         else
@@ -483,6 +521,8 @@ public partial class WorkspaceShell : FluentWindow
             WorkspaceStatus.Text = $"{size.Width:0} x {size.Height:0} px  |  {calibration}  |  {busy}  |  {tool.Label}";
             UpdateToolRail(tool.Action, refreshToolRail);
         }
+        if (openRequests.Count > 0)
+            WorkspaceStatus.Text = $"Opening {openRequests[0]}...";
     }
 
     private void UpdateToolRail(WorkspaceAction? action, bool force)
@@ -500,20 +540,25 @@ public partial class WorkspaceShell : FluentWindow
                 continue;
             }
 
-            bool groupActive = false;
-            foreach (var choice in item.Items.OfType<MenuItem>())
+            var choices = item.Items.OfType<MenuItem>().ToArray();
+            MenuItem? active = null;
+            foreach (var choice in choices)
             {
                 choice.IsChecked = Equals(choice.CommandParameter, command);
-                groupActive |= choice.IsChecked;
+                if (choice.IsChecked)
+                    active = choice;
             }
-            item.Tag = groupActive ? "Active" : null;
+            item.Tag = active is null ? null : "Active";
+            var previous = WorkspaceRail.GetPrimaryAction(item);
+            var primary = active ?? choices.FirstOrDefault(choice => Equals(choice.CommandParameter, previous)) ?? choices.First();
+            if (Equals(primary.CommandParameter, previous))
+                continue;
+            WorkspaceRail.SetPrimaryAction(item, (string)primary.CommandParameter);
+            if (primary.Icon is Wpf.Ui.Controls.SymbolIcon icon)
+                item.Icon = new Wpf.Ui.Controls.SymbolIcon(icon.Symbol) { FontSize = 18 };
+            item.ToolTip = primary.ToolTip ?? primary.Header;
+            AutomationProperties.SetName(item, $"{item.Header}, more choices");
         }
-    }
-
-    private void RememberRecent(string path)
-    {
-        try { storage.Remember(path); }
-        catch (Exception ex) when (IsFileFailure(ex)) { Trace.TraceWarning("Could not remember a recent: {0}", ex.Message); }
     }
 
     private void SaveLayout(bool explicitCommand)
@@ -530,7 +575,7 @@ public partial class WorkspaceShell : FluentWindow
         }
         catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
         {
-            Report($"Could not save the pane layout: {ex.Message}");
+            Report($"Could not save the pane layout: {ex.Message}", InfoBarSeverity.Error);
         }
     }
 
@@ -548,7 +593,7 @@ public partial class WorkspaceShell : FluentWindow
             // The layout is only a preference. Fall back, and keep the file in case a newer build wrote it.
             layoutCanAutosave = false;
             dockHost.Reset();
-            Report($"Using the default panes. The saved layout could not be restored: {ex.Message}");
+            Report($"Using the default panes. The saved layout could not be restored: {ex.Message}", InfoBarSeverity.Warning);
         }
     }
 
@@ -594,25 +639,25 @@ public partial class WorkspaceShell : FluentWindow
             e.Handled = true;
             return;
         }
-        if (Keyboard.FocusedElement is TextBoxBase)
-            return;
-        WorkspaceAction? action = !Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? null : e.Key switch
-        {
-            Key.O => WorkspaceAction.Open,
-            Key.V => WorkspaceAction.Paste,
-            Key.S => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? WorkspaceAction.SaveAs : WorkspaceAction.Save,
-            Key.Z => WorkspaceAction.Undo,
-            Key.Y => WorkspaceAction.Redo,
-            Key.W => WorkspaceAction.Close,
-            _ => (WorkspaceAction?)null
-        };
-        if (action is { } command && CanExecute(command.ToString()))
+        bool editingInput = IsEditingInput(Keyboard.FocusedElement as DependencyObject);
+        bool menuOpen = Keyboard.FocusedElement is MenuItem ||
+            CommandMenu.Items.OfType<MenuItem>().Concat(ToolRail.Items.OfType<MenuItem>())
+            .Any(item => item.IsSubmenuOpen);
+        WorkspaceAction? action = WorkspaceShortcuts.Find(e.Key, Keyboard.Modifiers, editingInput, menuOpen);
+        if (action is { } command)
         {
             e.Handled = true;
-            await ExecuteAsync(command.ToString());
+            if (CanExecute(command.ToString()))
+                await ExecuteAsync(command.ToString());
+            else
+                Report(activeTab is null ? "Open a document first." : IsBusy(activeTab) || checkingClose
+                    ? "A document operation is pending. Try again when it finishes."
+                    : command is WorkspaceAction.Undo or WorkspaceAction.Redo
+                        ? $"Nothing to {command.ToString().ToLowerInvariant()}." : "This command is not available.",
+                    InfoBarSeverity.Warning);
             return;
         }
-        if (Keyboard.FocusedElement is not MenuItem && activeTab is { } target && !KeyboardIsInEditor(target.Surface))
+        if (!editingInput && !menuOpen && activeTab is { } target && !KeyboardIsInEditor(target.Surface))
             target.Surface.RouteWorkspaceKeyDown(sender, e);
     }
 
@@ -624,10 +669,34 @@ public partial class WorkspaceShell : FluentWindow
 
     private static bool KeyboardIsInEditor(EditorSurface editor) => editor.IsKeyboardFocusWithin;
 
-    private void Report(string message)
+    private static bool IsEditingInput(DependencyObject? element)
     {
-        WorkspaceFeedback.Text = message;
-        Trace.TraceInformation(message);
+        for (var current = element; current is not null;
+            current = current is Visual ? VisualTreeHelper.GetParent(current) : (current as FrameworkContentElement)?.Parent)
+            if (current is TextBoxBase or ComboBox or Wpf.Ui.Controls.NumberBox)
+                return true;
+        return false;
+    }
+
+    private void Report(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    {
+        switch (severity)
+        {
+            case InfoBarSeverity.Error:
+                Trace.TraceError(message);
+                break;
+            case InfoBarSeverity.Warning:
+                Trace.TraceWarning(message);
+                break;
+            default:
+                WorkspaceFeedback.Text = message;
+                Trace.TraceInformation(message);
+                return;
+        }
+        WorkspaceNotice.Severity = severity;
+        WorkspaceNotice.Message = message;
+        WorkspaceNotice.IsOpen = true;
+        UIElementAutomationPeer.CreatePeerForElement(WorkspaceNotice)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     // InvalidDataException is not an IOException; ZipFile throws it for truncated or non-zip files.

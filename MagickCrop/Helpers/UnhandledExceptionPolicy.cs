@@ -1,3 +1,4 @@
+using MagickCrop.Services;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -21,8 +22,7 @@ internal sealed class UnhandledExceptionPolicy(string logDirectory)
 
     internal string LogDirectory => logDirectory;
 
-    internal static UnhandledExceptionPolicy ForCurrentUser() => new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MagickCrop", "Logs"));
+    internal static UnhandledExceptionPolicy ForCurrentUser() => new(Path.Combine(AppProfile.DataRoot, "Logs"));
 
     /// <summary>
     /// Records a UI-thread failure and returns true when the app should mark it handled and keep running.

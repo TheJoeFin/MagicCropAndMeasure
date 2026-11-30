@@ -25,9 +25,7 @@ public class AppSettingsService
     /// <summary>Named custom aspect ratios saved for future transforms.</summary>
     public List<AspectRatioItem> CustomAspectRatios { get; set; } = [];
 
-    public AppSettingsService() : this(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MagickCrop"))
+    public AppSettingsService() : this(AppProfile.DataRoot)
     {
     }
 

@@ -32,6 +32,10 @@ public partial class MiniMap : UserControl
         MapFrame.Padding = new Thickness(0);
         MapFrame.CornerRadius = new CornerRadius(2);
         MapFrame.Effect = null;
+        MapFrame.SetResourceReference(Border.BackgroundProperty, "ControlFillColorSecondaryBrush");
+        MapFrame.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
+        MapBackground.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ApplicationBackgroundBrush");
+        MapOutline.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
     }
 
     /// <summary>

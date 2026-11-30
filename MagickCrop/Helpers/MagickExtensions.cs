@@ -39,10 +39,11 @@ public static class MagickExtensions
     /// <summary>
     /// Writes the image to a unique temp file with a real extension and an explicit encoder.
     /// </summary>
-    internal static async Task<string> WriteToTempFileAsync(this IMagickImage<ushort> image, MagickFormat? format = null)
+    internal static async Task<string> WriteToTempFileAsync(this IMagickImage<ushort> image, MagickFormat? format = null,
+        Func<string>? allocate = null)
     {
-        MagickFormat targetFormat = format ?? image.GetSafeWriteFormat();
-        string tempFileName = CreateTempFileName(targetFormat);
+        MagickFormat targetFormat = format ?? (allocate is null ? image.GetSafeWriteFormat() : MagickFormat.Png);
+        string tempFileName = allocate?.Invoke() ?? CreateTempFileName(targetFormat);
 
         try
         {
@@ -58,10 +59,11 @@ public static class MagickExtensions
     }
 
     /// <inheritdoc cref="WriteToTempFileAsync"/>
-    internal static string WriteToTempFile(this IMagickImage<ushort> image, MagickFormat? format = null)
+    internal static string WriteToTempFile(this IMagickImage<ushort> image, MagickFormat? format = null,
+        Func<string>? allocate = null)
     {
-        MagickFormat targetFormat = format ?? image.GetSafeWriteFormat();
-        string tempFileName = CreateTempFileName(targetFormat);
+        MagickFormat targetFormat = format ?? (allocate is null ? image.GetSafeWriteFormat() : MagickFormat.Png);
+        string tempFileName = allocate?.Invoke() ?? CreateTempFileName(targetFormat);
 
         try
         {

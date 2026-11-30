@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -33,6 +34,87 @@ public sealed class WorkspaceShellTests
     {
         Assert.AreEqual(useWorkspace, App.ShouldUseWorkspace(arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), setting));
     }
+
+    [TestMethod]
+    public void ActivationOpensAllExistingArgumentsAndReusesOpenTabs()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-Activation-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            string first = Path.Combine(fixtures, "calibration-v1.mcm");
+            string second = Path.Combine(fixtures, "calibration-source.png");
+            using var storage = new WorkspaceStorage(scratch);
+            var shell = new WorkspaceShell(storage);
+            try
+            {
+                var args = new[] { first, "--workspace-preview", Path.Combine(scratch, "missing.mcm"), second, first };
+                CollectionAssert.AreEqual(new[] { first, second, first }, WorkspaceActivationRequest.OpenPaths(args));
+                Assert.IsTrue(await App.OpenWorkspaceActivationAsync(shell, new(WorkspaceActivationRequest.OpenPaths(args)),
+                    bringToFront: false));
+                CollectionAssert.AreEqual(new[] { first, second }, shell.DockHost.Tabs.Select(t => t.Session.SourcePath).ToArray());
+                Assert.AreEqual(first, shell.DockHost.Active!.Session.SourcePath);
+
+                string shared = WorkspaceActivationRequest.NewSharePath();
+                File.Copy(second, shared);
+                try
+                {
+                    Assert.IsTrue(await App.OpenWorkspaceActivationAsync(shell, new([], shared), bringToFront: false));
+                    Assert.IsFalse(File.Exists(shared));
+                    Assert.IsTrue(shell.DockHost.Active!.Session.IsDirty);
+                }
+                finally
+                {
+                    File.Delete(shared);
+                }
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                    App.OpenWorkspaceActivationAsync(shell, new([], second), bringToFront: false));
+                Assert.IsTrue(File.Exists(second));
+            }
+            finally
+            {
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray(), _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void SecondaryActivationReceivesPrimaryResultAcrossThePipe()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string channel = $"MagickCrop.Tests.{Guid.NewGuid():N}";
+            using var primary = new WorkspaceActivation(channel);
+            using var secondary = new WorkspaceActivation(channel);
+            Assert.IsTrue(primary.IsPrimary);
+            Assert.IsFalse(secondary.IsPrimary);
+            var delivered = new TaskCompletionSource<WorkspaceActivationRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+            primary.Listen(request =>
+            {
+                delivered.SetResult(request);
+                return Task.FromResult(false);
+            });
+            string[] paths = ["first.mcm", "folder with spaces\\b.png"];
+            Assert.IsFalse(await secondary.ForwardAsync(new(paths)).WaitAsync(TimeSpan.FromSeconds(20)));
+            CollectionAssert.AreEqual(paths, (await delivered.Task).Files);
+        });
+    }
+
+    [TestMethod]
+    [DataRow(Key.Z, ModifierKeys.Control, false, false, WorkspaceAction.Undo)]
+    [DataRow(Key.Z, ModifierKeys.Control | ModifierKeys.Shift, false, false, WorkspaceAction.Redo)]
+    [DataRow(Key.W, ModifierKeys.Control | ModifierKeys.Shift, false, false, WorkspaceAction.CloseAll)]
+    [DataRow(Key.NumPad0, ModifierKeys.Control, false, false, WorkspaceAction.Fit)]
+    [DataRow(Key.D1, ModifierKeys.Control, false, false, WorkspaceAction.ActualSize)]
+    [DataRow(Key.T, ModifierKeys.None, false, false, WorkspaceAction.MarkupText)]
+    [DataRow(Key.T, ModifierKeys.Shift, false, false, null)]
+    [DataRow(Key.T, ModifierKeys.None, true, false, null)]
+    [DataRow(Key.D, ModifierKeys.None, false, true, null)]
+    [DataRow(Key.Space, ModifierKeys.None, false, false, null)]
+    public void KeyMappingRespectsModifiersAndInputContext(Key key, ModifierKeys modifiers, bool typing, bool menuOpen, WorkspaceAction? expected) =>
+        Assert.AreEqual(expected, WorkspaceShortcuts.Find(key, modifiers, typing, menuOpen));
 
     [TestMethod]
     public void CompactChromeFitsMinimumWidthAndRailTracksTheActiveDocument()
@@ -88,8 +170,16 @@ public sealed class WorkspaceShellTests
                 shapes.IsSubmenuOpen = false;
 
                 await shell.Run.ExecuteAsync("Angle");
+                await LayoutAsync();
                 Assert.IsTrue(angle.IsChecked);
                 Assert.AreEqual("Active", shapes.Tag);
+                Assert.AreEqual("Angle", WorkspaceRail.GetPrimaryAction(shapes));
+                var primary = (Wpf.Ui.Controls.Button)shapes.Template.FindName("PrimaryTool", shapes);
+                Assert.AreSame(shell.Run, primary.Command);
+                Assert.AreEqual("Angle", primary.CommandParameter);
+                var toolIcons = Leaves(shell.ToolRail.Items.OfType<MenuItem>())
+                    .Select(item => ((Wpf.Ui.Controls.SymbolIcon)item.Icon).Symbol).ToArray();
+                Assert.HasCount(toolIcons.Length, toolIcons.Distinct());
                 Assert.IsFalse(pan.IsChecked);
                 Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "legacy-defaults.mcm")));
                 Assert.IsTrue(pan.IsChecked);
@@ -103,6 +193,7 @@ public sealed class WorkspaceShellTests
                 await shell.Run.ExecuteAsync("Pan");
                 Assert.IsTrue(pan.IsChecked);
                 Assert.IsNull(shapes.Tag);
+                Assert.AreEqual("Angle", WorkspaceRail.GetPrimaryAction(shapes));
                 Assert.IsTrue(await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray()));
                 await LayoutAsync();
                 Assert.IsTrue(shell.Welcome.IsVisible);
@@ -110,6 +201,7 @@ public sealed class WorkspaceShellTests
                 Assert.IsFalse(shell.ToolOptionsRow.IsVisible);
                 Assert.IsNotEmpty(shell.Recents);
             }
+
             finally
             {
                 source.RootVisual = null;
@@ -138,6 +230,9 @@ public sealed class WorkspaceShellTests
 
             static IEnumerable<string> MenuActions(ItemsControl menu) => menu.Items.OfType<MenuItem>()
                 .SelectMany(item => item.CommandParameter is string action ? [action] : MenuActions(item));
+
+            static IEnumerable<MenuItem> Leaves(IEnumerable<MenuItem> items) =>
+                items.SelectMany(item => item.HasItems ? Leaves(item.Items.OfType<MenuItem>()) : [item]);
         });
     }
 
@@ -389,6 +484,110 @@ public sealed class WorkspaceShellTests
     }
 
     [TestMethod]
+    public void FileBackedPhotoStaysCleanThroughLayoutAndUndo()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-CleanPhoto-").FullName;
+            string photo = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-source.png");
+            var storage = new WorkspaceStorage(scratch);
+            var shell = new WorkspaceShell(storage);
+            var dock = shell.DockHost;
+            var root = DetachShellRoot(shell);
+            root.Width = 1180;
+            root.Height = 820;
+            using var source = new HwndSource(new HwndSourceParameters("Clean photo", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                Assert.IsTrue(await shell.OpenAsync(photo));
+                var tab = dock.Active!;
+                var session = tab.Session;
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsNull(session.SavedRevision);
+                Assert.IsNull(session.ExplicitSavePath);
+                Assert.AreEqual("calibration-source", tab.Title);
+                long initialRevision = session.Revision;
+
+                source.RootVisual = root;
+                root.UpdateLayout();
+                await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+                Assert.IsTrue(tab.Surface.IsLoaded && tab.Surface.MainImage.ActualWidth > 0);
+                await shell.Run.ExecuteAsync("Fit");
+                tab.Surface.FlushDocumentEdits();
+                Assert.IsFalse(session.IsDirty);
+                Assert.AreEqual(initialRevision, session.Revision);
+                Assert.IsTrue(await WorkspaceDocuments.ApproveCloseAsync(session,
+                    () => throw new AssertFailedException("An untouched photo should not prompt to save."),
+                    () => throw new AssertFailedException("An untouched photo should not be saved on close.")));
+                await storage.RecoverAsync(session);
+                Assert.IsFalse(Directory.Exists(Path.Combine(scratch, "Recovery")));
+
+                tab.Surface.CreateDistanceMeasurement(new Point(40, 100), new Point(90, 100));
+                tab.Surface.FlushDocumentEdits();
+                Assert.IsTrue(session.IsDirty);
+                Assert.IsTrue(session.NeedsRecovery);
+                Assert.HasCount(1, session.Snapshot.CreatePackage().Measurements.DistanceMeasurements);
+                await shell.Run.ExecuteAsync("Undo");
+                tab.Surface.FlushDocumentEdits();
+                Assert.IsFalse(session.IsDirty);
+                Assert.IsFalse(session.NeedsRecovery);
+                Assert.IsNull(session.SavedRevision);
+                Assert.IsEmpty(session.Snapshot.CreatePackage().Measurements.DistanceMeasurements);
+                Assert.IsTrue(await shell.CloseTabsAsync([tab]));
+            }
+            finally
+            {
+                source.RootVisual = null;
+                foreach (var tab in dock.Tabs.Where(tab => tab.Session.IsDirty).ToArray())
+                    await tab.Session.SaveAsync(Path.Combine(scratch, $"{tab.Session.Id:N}.mcm"), recovery: false);
+                await shell.CloseTabsAsync(dock.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void TemporaryAndRecoveryOpensStillNeedAnExplicitSave()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-UnsavedPhoto-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var dock = shell.DockHost;
+            try
+            {
+                foreach (var (fixture, kind) in new[]
+                {
+                    ("calibration-source.png", WorkspaceOpenKind.TemporaryImage),
+                    ("calibration-v1.mcm", WorkspaceOpenKind.Recovery)
+                })
+                {
+                    string input = Path.Combine(scratch, fixture);
+                    File.Copy(Path.Combine(fixtures, fixture), input);
+                    Assert.IsTrue(await shell.OpenAsync(input, kind));
+                    var session = dock.Active!.Session;
+                    Assert.IsTrue(session.IsDirty, kind.ToString());
+                    Assert.IsTrue(session.NeedsRecovery, kind.ToString());
+                    Assert.IsNull(session.SavedRevision);
+                    Assert.IsNull(session.ExplicitSavePath);
+                    Assert.AreEqual(kind == WorkspaceOpenKind.Recovery, File.Exists(input));
+                }
+            }
+            finally
+            {
+                foreach (var tab in dock.Tabs.Where(tab => tab.Session.IsDirty).ToArray())
+                    await tab.Session.SaveAsync(Path.Combine(scratch, $"{tab.Session.Id:N}.mcm"), recovery: false);
+                await shell.CloseTabsAsync(dock.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
     public void PilotKeepsDistanceHistoryInItsOwnTabAndRestoresOnlyPanes()
     {
         WpfTestDispatcher.Run(async () =>
@@ -424,6 +623,7 @@ public sealed class WorkspaceShellTests
                 Assert.AreEqual(new Size(497, 257), first.Session.Snapshot.Basis.GridSize);
                 first.Surface.CreateDistanceMeasurement(new Point(40, 100), new Point(90, 100));
                 first.Surface.FlushDocumentEdits();
+                var measuredImage = first.Surface.MainImage.Source;
                 dock.Activate(second);
                 Assert.AreEqual("pixels", second.Session.Snapshot.Units);
                 Assert.IsEmpty(second.Session.Snapshot.CreatePackage().Measurements.DistanceMeasurements);
@@ -434,8 +634,10 @@ public sealed class WorkspaceShellTests
                 dock.Activate(first);
                 await shell.Run.ExecuteAsync("Undo");
                 Assert.HasCount(2, first.Session.Snapshot.CreatePackage().Measurements.DistanceMeasurements);
+                Assert.AreSame(measuredImage, first.Surface.MainImage.Source);
                 await shell.Run.ExecuteAsync("Redo");
                 Assert.HasCount(3, first.Session.Snapshot.CreatePackage().Measurements.DistanceMeasurements);
+                Assert.AreSame(measuredImage, first.Surface.MainImage.Source);
                 await first.Session.SaveAsync(firstPath, recovery: false);
                 await second.Session.SaveAsync(Path.Combine(scratch, "second.mcm"), recovery: false);
                 var saved = MagickCropMeasurementPackage.ReadArchive(firstPath, first.Session.AllocateWorkingImage());
@@ -521,6 +723,81 @@ public sealed class WorkspaceShellTests
         });
 
         static int ImageWidth(WorkspaceTab tab) => ((BitmapSource)tab.Surface.MainImage.Source).PixelWidth;
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TransparentWorkImageSurvivesRotationsAndResetButArchiveRemainsJpeg(bool temporary)
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-Lossless-").FullName;
+            string input = Path.Combine(scratch, "transparent.png");
+            string save = Path.Combine(scratch, "saved.mcm");
+            using (var raster = new ImageMagick.MagickImage(ImageMagick.MagickColors.Transparent, 32, 18))
+            {
+                new ImageMagick.Drawing.Drawables().FillColor(ImageMagick.MagickColors.Red)
+                    .Rectangle(4, 3, 10, 7).Draw(raster);
+                raster.Write(input);
+            }
+            using var storage = new WorkspaceStorage(scratch);
+            var shell = new WorkspaceShell(storage);
+            var dock = shell.DockHost;
+            try
+            {
+                string path = input;
+                if (!temporary)
+                {
+                    path = Path.Combine(scratch, "legacy-transparent.mcm");
+                    new MagickCropMeasurementPackage { ImagePath = input }.WriteArchive(path);
+                }
+                Assert.IsTrue(await shell.OpenAsync(path, temporary ? WorkspaceOpenKind.TemporaryImage : WorkspaceOpenKind.File));
+                var tab = dock.Active!;
+                string originalPath = tab.Surface.ViewModel.OriginalFilePath!;
+                Assert.AreEqual(!temporary, File.Exists(input));
+                byte[] original = Pixels(tab);
+                Assert.AreEqual((byte)0, original[3]);
+                Assert.AreEqual((byte)255, original[(4 * 32 + 5) * 4 + 3]);
+                for (int i = 0; i < 4; i++)
+                    await shell.Run.ExecuteAsync("RotateClockwise");
+                tab.Surface.FlushDocumentEdits();
+                CollectionAssert.AreEqual(original, Pixels(tab));
+                Assert.IsTrue(await shell.SaveAsync(tab, saveAs: true, save));
+                using (var archive = ZipFile.OpenRead(save))
+                using (var image = archive.GetEntry("image.jpg")!.Open())
+                {
+                    var header = new byte[3];
+                    image.ReadExactly(header);
+                    CollectionAssert.AreEqual(new byte[] { 0xFF, 0xD8, 0xFF }, header);
+                }
+
+                var package = tab.Session.Snapshot.CreatePackage();
+                for (int i = 0; i <= EditorDocumentSession.HistoryLimit; i++)
+                {
+                    package.Measurements.GlobalUnits = $"unit{i}";
+                    Assert.IsTrue(tab.Session.Commit(package));
+                }
+                Assert.IsTrue(File.Exists(originalPath));
+                await tab.Surface.ResetWorkspaceImageAsync(originalPath);
+                CollectionAssert.AreEqual(original, Pixels(tab));
+            }
+            finally
+            {
+                await shell.CloseTabsAsync(dock.Tabs.ToArray(), _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+
+        static byte[] Pixels(WorkspaceTab tab)
+        {
+            var bitmap = new FormatConvertedBitmap((BitmapSource)tab.Surface.MainImage.Source, PixelFormats.Bgra32, null, 0);
+            int stride = bitmap.PixelWidth * 4;
+            byte[] data = new byte[stride * bitmap.PixelHeight];
+            bitmap.CopyPixels(data, stride, 0);
+            return data;
+        }
     }
 
     [TestMethod]
@@ -717,6 +994,12 @@ public sealed class WorkspaceShellTests
                 Assert.AreSame(second, dock.Active);
                 dock.SelectNext(backwards: false);
                 Assert.AreSame(first, dock.Active);
+                var closing = Documents().Single(doc => doc.Content == first);
+                closing.Close();
+                closing.Close();
+                Assert.HasCount(2, dock.Tabs, "The dock must wait for app-owned close.");
+                await shell.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                CollectionAssert.AreEqual(new[] { second }, dock.Tabs.ToArray());
                 Assert.IsTrue(await shell.CloseTabsAsync(dock.Tabs.ToArray()));
                 shell.Close();
                 closed = true;
@@ -741,6 +1024,213 @@ public sealed class WorkspaceShellTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void CancelClosesOnlyApprovedTabsForCloseAllButKeepsAllForExit(bool closeApproved)
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-CloseAll-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-source.png");
+            using var storage = new WorkspaceStorage(scratch);
+            var shell = new WorkspaceShell(storage);
+            var dock = shell.DockHost;
+            try
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    string image = Path.Combine(scratch, $"{i}.png");
+                    File.Copy(fixture, image);
+                    var active = dock.Active;
+                    var open = shell.OpenAsync(image);
+                    if (active is not null)
+                    {
+                        Assert.AreSame(active, dock.Active);
+                        Assert.AreEqual(Visibility.Visible, shell.OpenProgress.Visibility);
+                        Assert.Contains($"Opening {i}.png", shell.WorkspaceStatus.Text);
+                    }
+                    Assert.IsTrue(await open);
+                    Assert.AreEqual(Visibility.Collapsed, shell.OpenProgress.Visibility);
+                    var surface = dock.Active!.Surface;
+                    surface.CreateDistanceMeasurement(new Point(20, 20), new Point(50, 20));
+                    surface.FlushDocumentEdits();
+                }
+
+                var tabs = dock.Tabs.ToArray();
+                List<WorkspaceTab> asked = [];
+                Assert.IsFalse(await shell.CloseTabsAsync(tabs, tab =>
+                {
+                    asked.Add(tab);
+                    return Task.FromResult(tab == tabs[0] ? WorkspaceCloseChoice.Discard : WorkspaceCloseChoice.Cancel);
+                }, closeApproved));
+                CollectionAssert.AreEqual(tabs[..2], asked.ToArray());
+                CollectionAssert.AreEqual(closeApproved ? tabs[1..] : tabs, dock.Tabs.ToArray());
+                Assert.IsTrue(dock.Tabs.All(tab => tab.Session.IsDirty));
+            }
+            finally
+            {
+                await shell.CloseTabsAsync(dock.Tabs.ToArray(), _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void RailToolActionsOwnStateAndEscapeReturnsToPan()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-ToolState-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-source.png");
+            var settings = new AppSettingsService(scratch) { DefaultAspectRatioId = "original" };
+            using var storage = new WorkspaceStorage(scratch);
+            var shell = new WorkspaceShell(storage, settings);
+            var dock = shell.DockHost;
+            try
+            {
+                Assert.IsTrue(await shell.OpenAsync(fixture));
+                var surface = dock.Active!.Surface;
+                surface.Measure(new Size(900, 600));
+                surface.Arrange(new Rect(0, 0, 900, 600));
+                surface.UpdateLayout();
+
+                WorkspaceAction[] tools =
+                [
+                    WorkspaceAction.Distance, WorkspaceAction.Angle, WorkspaceAction.Rectangle, WorkspaceAction.Circle,
+                    WorkspaceAction.Polygon, WorkspaceAction.HorizontalGuide, WorkspaceAction.VerticalGuide, WorkspaceAction.MeasureInk,
+                    WorkspaceAction.ConstructionEdge, WorkspaceAction.ConstructionPoint, WorkspaceAction.ConstructionLine,
+                    WorkspaceAction.ConstructionBoundary, WorkspaceAction.ConstructionFace,
+                    WorkspaceAction.Crop, WorkspaceAction.Resize, WorkspaceAction.Perspective, WorkspaceAction.TriFold,
+                    WorkspaceAction.UnWarp, WorkspaceAction.EdgeCorrection, WorkspaceAction.GridStraighten, WorkspaceAction.PreciseRotate,
+                    WorkspaceAction.Threshold, WorkspaceAction.LocalArea, WorkspaceAction.WhitePicker, WorkspaceAction.BlackPicker, WorkspaceAction.ObjectErase,
+                    WorkspaceAction.MarkupSelect, WorkspaceAction.MarkupPen, WorkspaceAction.MarkupHighlighter, WorkspaceAction.MarkupEraser,
+                    WorkspaceAction.MarkupLine, WorkspaceAction.MarkupArrow, WorkspaceAction.MarkupRectangle, WorkspaceAction.MarkupEllipse,
+                    WorkspaceAction.MarkupText
+                ];
+                foreach (var action in tools)
+                {
+                    await surface.RunEditorActionAsync(action, shell);
+                    Assert.AreEqual(action, surface.WorkspaceActiveTool.Action);
+                    Assert.IsTrue(surface.CancelWorkspaceToolOnEscape(), action.ToString());
+                    Assert.AreEqual(WorkspaceAction.Pan, surface.WorkspaceActiveTool.Action, action.ToString());
+                }
+            }
+            finally
+            {
+                await shell.CloseTabsAsync(dock.Tabs.ToArray(), _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void RecoverySourceIsRemovedOnlyOnSuccessfulSaveOrDiscard()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-RecoverySource-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+            string recoveryDirectory = Path.Combine(scratch, "Recovery");
+            Directory.CreateDirectory(recoveryDirectory);
+            string recovered = Path.Combine(recoveryDirectory, "unsaved.mcm");
+            string legacy = Path.Combine(scratch, "legacy.mcm");
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var dock = shell.DockHost;
+            try
+            {
+                File.Copy(fixture, recovered);
+                Assert.IsTrue(await shell.OpenAsync(recovered, WorkspaceOpenKind.Recovery));
+                var tab = dock.Active!;
+                Assert.IsFalse(await shell.CloseTabsAsync([tab], _ => Task.FromResult(WorkspaceCloseChoice.Cancel)));
+                Assert.IsTrue(File.Exists(recovered));
+                Assert.IsFalse(await shell.SaveAsync(tab, saveAs: true, Path.Combine(scratch, "missing", "saved.mcm")));
+                Assert.IsTrue(File.Exists(recovered));
+                Assert.IsTrue(await shell.SaveAsync(tab, saveAs: true, Path.Combine(scratch, "saved.mcm")));
+                Assert.IsFalse(File.Exists(recovered));
+                Assert.IsTrue(await shell.CloseTabsAsync([tab]));
+
+                File.Copy(fixture, recovered);
+                Assert.IsTrue(await shell.OpenAsync(recovered, WorkspaceOpenKind.Recovery));
+                Assert.IsTrue(await shell.CloseTabsAsync([dock.Active!], _ => Task.FromResult(WorkspaceCloseChoice.Discard)));
+                Assert.IsFalse(File.Exists(recovered));
+
+                File.Copy(fixture, legacy);
+                Assert.IsTrue(await shell.OpenAsync(legacy, WorkspaceOpenKind.Recovery));
+                Assert.IsTrue(await shell.CloseTabsAsync([dock.Active!], _ => Task.FromResult(WorkspaceCloseChoice.Discard)));
+                Assert.IsTrue(File.Exists(legacy));
+            }
+            finally
+            {
+                await shell.CloseTabsAsync(dock.Tabs.ToArray(), _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SaveAndCloseWaitForRecoveryWithoutBeingDisabled(bool save)
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-SlowRecovery-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+            string project = Path.Combine(scratch, "plan.mcm");
+            File.Copy(fixture, project);
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var dock = shell.DockHost;
+            TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task? recovery = null;
+            Task<bool>? command = null;
+            try
+            {
+                Assert.IsTrue(await shell.OpenAsync(project));
+                var tab = dock.Active!;
+                long? before = tab.Session.SavedRevision;
+                var edit = tab.Session.Snapshot.CreatePackage();
+                edit.Measurements.GlobalUnits = "cm";
+                Assert.IsTrue(tab.Session.Commit(edit));
+                recovery = tab.Session.SaveAsync(Path.Combine(scratch, "in-flight.mcm"), recovery: true,
+                    async (snapshot, path) =>
+                    {
+                        await release.Task;
+                        snapshot.CreatePackage().WriteArchive(path);
+                    });
+                Assert.IsTrue(shell.Run.CanExecute(save ? "Save" : "Close"));
+                command = save ? shell.SaveAsync(tab, saveAs: false) :
+                    shell.CloseTabsAsync([tab], _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                Assert.IsFalse(command.IsCompleted);
+                release.SetResult();
+                await recovery;
+                Assert.IsTrue(await command);
+                if (save)
+                {
+                    Assert.AreNotEqual(before, tab.Session.SavedRevision);
+                    Assert.IsFalse(tab.Session.IsDirty);
+                    Assert.AreEqual("cm", MagickCropMeasurementPackage.ReadArchive(project, tab.Session.AllocateWorkingImage()).Measurements.GlobalUnits);
+                }
+                else
+                    Assert.IsEmpty(dock.Tabs);
+            }
+            finally
+            {
+                release.TrySetResult();
+                if (recovery is not null)
+                    await recovery;
+                if (command is not null)
+                    await command;
+                await shell.CloseTabsAsync(dock.Tabs.ToArray(), _ => Task.FromResult(WorkspaceCloseChoice.Discard));
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+        });
+    }
+
+    [TestMethod]
     public void CorruptProjectOpenReportsFailureWithoutThrowing()
     {
         WpfTestDispatcher.Run(async () =>
@@ -757,7 +1247,9 @@ public sealed class WorkspaceShellTests
             {
                 Assert.IsFalse(await shell.OpenAsync(notZip));
                 Assert.IsEmpty(dock.Tabs);
-                Assert.Contains("Could not open 'broken.mcm'", shell.WorkspaceFeedback.Text);
+                Assert.IsTrue(shell.WorkspaceNotice.IsOpen);
+                Assert.AreEqual(Wpf.Ui.Controls.InfoBarSeverity.Error, shell.WorkspaceNotice.Severity);
+                Assert.Contains("Could not open 'broken.mcm'", shell.WorkspaceNotice.Message);
 
                 Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "calibration-v1.mcm")));
                 var open = dock.Active!;
@@ -765,7 +1257,7 @@ public sealed class WorkspaceShellTests
                 foreach (string bad in new[] { notZip, noImage })
                 {
                     Assert.IsFalse(await shell.OpenAsync(bad));
-                    Assert.Contains($"Could not open '{Path.GetFileName(bad)}'", shell.WorkspaceFeedback.Text);
+                    Assert.Contains($"Could not open '{Path.GetFileName(bad)}'", shell.WorkspaceNotice.Message);
                     Assert.AreSame(open, dock.Active);
                     CollectionAssert.AreEqual(new[] { open }, dock.Tabs.ToArray());
                 }
@@ -802,7 +1294,7 @@ public sealed class WorkspaceShellTests
             try
             {
                 shell.RestoreLayout(); // must not throw
-                Assert.Contains("not supported", shell.WorkspaceFeedback.Text);
+                Assert.Contains("not supported", shell.WorkspaceNotice.Message);
                 shell.Close();
                 Assert.AreEqual(future, File.ReadAllText(storage.LayoutPath));
             }
@@ -839,7 +1331,7 @@ public sealed class WorkspaceShellTests
                 string saved = File.ReadAllText(storage.LayoutPath);
 
                 shell.RestoreLayout(); // must not throw
-                Assert.Contains("no document area", shell.WorkspaceFeedback.Text);
+                Assert.Contains("no document area", shell.WorkspaceNotice.Message);
                 var live = shell.Dock.Layout;
                 Assert.IsNotEmpty(live.Descendents().OfType<LayoutDocumentPane>());
                 var anchorables = live.Descendents().OfType<LayoutAnchorable>().ToArray();

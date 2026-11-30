@@ -21,6 +21,7 @@ public partial class EditorSurface
     private StackPanel workspaceImageOptions = null!;
     private StackPanel workspaceMarkupOptions = null!;
     private TextBlock workspaceOptionTitle = null!;
+    private TextBlock workspaceOptionHint = null!;
     internal FrameworkElement? WorkspaceOptions { get; private set; }
 
     private void PrepareWorkspaceOptions()
@@ -33,6 +34,16 @@ public partial class EditorSurface
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
+        workspaceOptionHint = new TextBlock
+        {
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Visibility.Collapsed
+        };
+        AutomationProperties.SetAutomationId(workspaceOptionTitle, "ActiveToolTitle");
+        AutomationProperties.SetAutomationId(workspaceOptionHint, "ActiveToolHint");
+        workspaceOptionHint.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
         var options = new StackPanel { Orientation = Orientation.Horizontal };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(actions, Dock.Right);
@@ -42,7 +53,7 @@ public partial class EditorSurface
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
-        var strip = new DockPanel { Children = { workspaceOptionTitle, actions, scroller } };
+        var strip = new DockPanel { Children = { workspaceOptionTitle, actions, workspaceOptionHint, scroller } };
         AdoptEditorResources(strip);
         strip.AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler(OnWorkspaceMouseUp), handledEventsToo: true);
         strip.AddHandler(Keyboard.PreviewKeyUpEvent, new KeyEventHandler(OnWorkspaceKeyUp), handledEventsToo: true);
@@ -172,15 +183,27 @@ public partial class EditorSurface
             return;
 
         workspaceOptionTitle.Text = title;
-        workspaceOptionTitle.ToolTip = tool.Action switch
+        string? hint = tool.Action switch
         {
+            WorkspaceAction.Distance => "Drag between two points to measure a distance.",
+            WorkspaceAction.Angle => "Drag the first leg, then click to place the second.",
+            WorkspaceAction.Polygon => "Click each vertex; right-click to finish.",
+            WorkspaceAction.Crop => "Drag the corners to frame the crop, then apply.",
+            WorkspaceAction.Perspective => "Align the four corners, choose an output ratio, then apply.",
             WorkspaceAction.TriFold => "Place the four corner markers and four fold markers.",
             WorkspaceAction.UnWarp => "Place the corners, then drag the green midpoint handles to match the curved edges.",
             WorkspaceAction.EdgeCorrection => "Click near a wavy edge to add points that snap to the edge.",
             WorkspaceAction.GridStraighten => "Drag the grid intersections onto features, then apply to straighten.",
             WorkspaceAction.ObjectErase => "Paint over the objects to remove, then apply.",
-            _ => title
+            _ => null
         };
+        workspaceOptionTitle.ToolTip = hint ?? title;
+        workspaceOptionHint.Text = hint;
+        workspaceOptionHint.ToolTip = hint;
+        workspaceOptionHint.MaxWidth = tool.Action is WorkspaceAction.Angle or WorkspaceAction.Distance or WorkspaceAction.Polygon
+            ? double.PositiveInfinity : 158;
+        workspaceOptionHint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetHelpText(workspaceOptionHint, hint ?? "");
     }
 
     private static StackPanel AddGroup(Panel? host, UIElement? owner, params FrameworkElement[] elements)

@@ -1,4 +1,5 @@
 using ImageMagick;
+using MagickCrop.Controls;
 using MagickCrop.Helpers;
 using MagickCrop.Models;
 using MagickCrop.Models.MeasurementControls;
@@ -12,6 +13,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using InfoBarSeverity = Wpf.Ui.Controls.InfoBarSeverity;
 
 namespace MagickCrop;
 
@@ -24,6 +26,8 @@ public partial class EditorSurface
     private bool applyingSnapshot;
     private bool fitOnNextLoad;
     private bool workspaceClosePending;
+    private Func<string>? WorkingImageAllocator => documentSession is { } session ? session.AllocateWorkingImage : null;
+    internal event EventHandler<(string Message, InfoBarSeverity Severity)>? WorkspaceNoticeRaised;
 
     internal static BitmapSource RenderDocumentSnapshot(EditorDocumentSnapshot snapshot, int width, int height,
         bool markup, bool measurements)
@@ -45,9 +49,9 @@ public partial class EditorSurface
         }
     }
 
-    internal async Task LoadDocumentAsync(EditorDocumentSession session, string inputPath, bool project, bool recovery)
+    internal async Task LoadDocumentAsync(EditorDocumentSession session, string inputPath, bool project, WorkspaceOpenKind kind)
     {
-        string imagePath = session.AllocateWorkingImage();
+        string imagePath = session.AllocateWorkingImage(project ? MagickFormat.Jpeg : MagickFormat.Png);
         var (package, image) = await Task.Run(async () =>
         {
             MagickCropMeasurementPackage package;
@@ -57,7 +61,7 @@ public partial class EditorSurface
             {
                 using var input = new MagickImage(inputPath);
                 input.AutoOrient();
-                await input.WriteAsync(imagePath, MagickFormat.Jpeg);
+                await input.WriteAsync(imagePath, MagickFormat.Png);
                 package = new()
                 {
                     ImagePath = imagePath,
@@ -78,16 +82,29 @@ public partial class EditorSurface
         ViewModel.OriginalFilePath = project ? imagePath : inputPath;
         ViewModel.OpenedFileName = package.Metadata.OriginalFilename;
         ViewModel.CurrentProjectId = package.Metadata.ProjectId;
+        ViewModel.WorkspaceAllocateImage = session.AllocateWorkingImage;
+        ViewModel.WorkspaceNotice = ShowEditorNotice;
         ViewModel.WorkspaceCanMoveHistory = forward => forward ? session.CanRedo : session.CanUndo;
         ViewModel.WorkspaceMoveHistory = RestoreDocumentHistory;
 
+        // The serialized measurement basis must not round to the monitor's device pixels.
+        ImageGrid.UseLayoutRounding = false;
         ProjectDocument(package, image);
         var projected = BuildWorkspacePackage();
         // A sparse V1 package has no basis; use the same default grid as the V1 editor.
         if (!project || package.Metadata.CurrentImageSize.Width <= 0 || package.Metadata.CurrentImageSize.Height <= 0)
             package.Metadata.CurrentImageSize = projected.Metadata.CurrentImageSize;
-        session.Initialize(package, isSaved: project && !recovery);
-        projectedSnapshot = new(projected);
+        var initialState = kind switch
+        {
+            WorkspaceOpenKind.File when project => EditorDocumentSession.InitialState.SavedProject,
+            WorkspaceOpenKind.File => EditorDocumentSession.InitialState.CleanImage,
+            _ => EditorDocumentSession.InitialState.Unsaved
+        };
+        bool cleanImage = initialState == EditorDocumentSession.InitialState.CleanImage;
+        // Start clean imports with the same basis and defaults that later edits are compared against.
+        session.Initialize(cleanImage ? projected : package, initialState);
+        projectedSnapshot = cleanImage ? session.Snapshot : new(projected);
+        RetainWorkspaceImages();
         UndoRedo.RecordVisualHistory = false;
         UndoRedo.EditRecorded += OnWorkspaceEditRecorded;
         ViewModel.PropertyChanged += OnWorkspaceViewChanged;
@@ -117,7 +134,7 @@ public partial class EditorSurface
             {
                 using var raster = new MagickImage(originalPath);
                 raster.AutoOrient();
-                await raster.WriteAsync(path, MagickFormat.Jpeg);
+                await raster.WriteAsync(path, MagickFormat.Png);
                 var bitmap = raster.ToBitmapSource();
                 bitmap.Freeze();
                 return bitmap;
@@ -188,8 +205,27 @@ public partial class EditorSurface
         });
     }
 
-    private void OnWorkspaceMouseUp(object sender, MouseButtonEventArgs e) => QueueDocumentCommit();
-    private void OnWorkspaceKeyUp(object sender, KeyEventArgs e) => QueueDocumentCommit();
+    private void OnWorkspaceMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton is MouseButton.Left or MouseButton.Right &&
+            (sender == WorkspaceOptions || draggingMode is not (DraggingMode.None or DraggingMode.Panning) ||
+                activeCanvasTool != CanvasTool.None || isMarkupShapeDragCreation ||
+                FindAncestor<HorizontalLineControl>(e.OriginalSource as DependencyObject) is not null ||
+                FindAncestor<VerticalLineControl>(e.OriginalSource as DependencyObject) is not null))
+            QueueDocumentCommit();
+    }
+
+    private void OnWorkspaceKeyUp(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+            or Key.LWin or Key.RWin)
+            return;
+        if (key is Key.Tab or Key.PageUp or Key.PageDown or Key.Home or Key.End &&
+            e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase)
+            return;
+        QueueDocumentCommit();
+    }
     private void OnWorkspaceOverlayEdited(object sender, RoutedEventArgs e) => QueueDocumentCommit();
     private void OnWorkspaceEditRecorded(object? sender, EventArgs e) => QueueDocumentCommit();
 
@@ -208,8 +244,11 @@ public partial class EditorSurface
         if (e.PropertyName == nameof(MainWindowViewModel.ImagePath) && ViewModel.ImagePath is { Length: > 0 } path)
         {
             documentSession.TrackWorkingImage(path);
+            RetainWorkspaceImages();
             QueueDocumentCommit();
         }
+        if (e.PropertyName == nameof(MainWindowViewModel.OriginalFilePath))
+            RetainWorkspaceImages();
         if (e.PropertyName == nameof(MainWindowViewModel.IsBusy))
         {
             UpdateWorkspaceInput();
@@ -251,7 +290,7 @@ public partial class EditorSurface
             catch (Exception ex) when (ex is ArgumentException or JsonException or InvalidOperationException)
             {
                 Trace.TraceError("Could not capture an editor change: {0}", ex.Message);
-                System.Windows.MessageBox.Show(ex.Message, "Could not capture document change", MessageBoxButton.OK, MessageBoxImage.Error);
+                WorkspaceNoticeRaised?.Invoke(this, ($"Could not capture document change: {ex.Message}", InfoBarSeverity.Error));
             }
         }, DispatcherPriority.Background);
     }
@@ -259,7 +298,7 @@ public partial class EditorSurface
     internal void FlushDocumentEdits()
     {
         if (documentSession is null || projectedSnapshot is null || applyingSnapshot || ViewModel.IsBusy ||
-            distanceDraft is not null || isMarkupShapeDragCreation || ResizeButtonsPanel.Visibility == Visibility.Visible)
+            distanceDraft is not null || isMarkupShapeDragCreation || geometryTool == CanvasTool.Resize)
             return;
 
         var package = BuildWorkspacePackage();
@@ -269,8 +308,9 @@ public partial class EditorSurface
         if (projectedSnapshot.HasSameContents(projection))
             return;
 
-        documentSession.Commit(package);
+        documentSession.Commit(projection);
         projectedSnapshot = projection;
+        RetainWorkspaceImages();
     }
 
     private void RestoreDocumentHistory(bool forward)
@@ -286,12 +326,32 @@ public partial class EditorSurface
             return;
 
         var package = next.CreatePackage();
-        using var image = new MagickImage(next.ImagePath);
+        BitmapSource bitmap;
+        if (next.ImagePath == ViewModel.ImagePath && MainImage.Source is BitmapSource existing)
+            bitmap = existing;
+        else
+        {
+            using var image = new MagickImage(next.ImagePath);
+            bitmap = image.ToBitmapSource();
+        }
         ClearMarkupGroupSelection();
-        ProjectDocument(package, image.ToBitmapSource());
+        ProjectDocument(package, bitmap);
         SetMeasurementsVisibility(HideMeasurementsToggle.IsChecked == true ? Visibility.Collapsed : Visibility.Visible);
         SetMarkupVisibility(HideMarkupToggle.IsChecked != true);
         projectedSnapshot = new(BuildWorkspacePackage());
+        RetainWorkspaceImages();
+    }
+
+    private void RetainWorkspaceImages() => documentSession?.RetainEditorImages(
+        projectedSnapshot?.ImagePath, ViewModel.ImagePath, ViewModel.OriginalFilePath);
+
+    private void ShowEditorNotice(string message, string title, MessageBoxImage icon)
+    {
+        if (documentSession is null)
+            System.Windows.MessageBox.Show(message, title, MessageBoxButton.OK, icon);
+        else
+            WorkspaceNoticeRaised?.Invoke(this, ($"{title}: {message}", icon == MessageBoxImage.Error
+                ? InfoBarSeverity.Error : InfoBarSeverity.Warning));
     }
 
     internal void CancelWorkspaceGesture()
@@ -334,6 +394,8 @@ public partial class EditorSurface
             session.PropertyChanged -= OnWorkspaceSessionChanged;
         documentSession = null;
         projectedSnapshot = null;
+        ViewModel.WorkspaceAllocateImage = null;
+        ViewModel.WorkspaceNotice = null;
         ViewModel.PropertyChanged -= OnWorkspaceViewChanged;
         UndoRedo.EditRecorded -= OnWorkspaceEditRecorded;
         EditHistogram.CancelLoad();

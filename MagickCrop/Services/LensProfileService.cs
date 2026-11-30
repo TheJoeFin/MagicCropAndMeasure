@@ -27,10 +27,7 @@ public static class LensProfileService
 {
     private static List<LensProfileEntry>? _profiles;
 
-    private static string UserProfilesPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MagickCrop",
-        "LensProfiles.user.json");
+    private static string UserProfilesPath => Path.Combine(AppProfile.DataRoot, "LensProfiles.user.json");
 
     private static void EnsureLoaded()
     {

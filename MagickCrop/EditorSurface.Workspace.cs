@@ -69,6 +69,7 @@ public partial class EditorSurface
             Margin = new Thickness(6),
             Children = { measurementSummary, measurementDetails, calibrationHeader, fields }
         };
+        AutomationProperties.SetAutomationId(measurementSummary, "MeasurementSummary");
         measurementDetails.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         AdoptEditorResources(body);
         WorkspaceMeasurements = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = body };
@@ -183,7 +184,7 @@ public partial class EditorSurface
                 CancelWorkspaceTransforms();
             ShowWorkspaceOptions(construction ? OptionContext.Construction : OptionContext.None);
             SetOverlayEditing(measure: true, markup: false, construction: true);
-            tool.IsChecked = true;
+            UncheckAllBut(tool);
             return;
         }
 
@@ -192,7 +193,7 @@ public partial class EditorSurface
             CancelWorkspaceGesture();
             CancelWorkspaceTransforms();
             CancelWorkspacePickers();
-            LocalAdjustmentCheckBox.IsChecked = false;
+            SetLocalArea(false);
             DeactivateAllMarkupTools();
             UncheckAllBut();
             ShowWorkspaceOptions(OptionContext.None);
@@ -204,7 +205,7 @@ public partial class EditorSurface
             CancelWorkspaceGesture();
             CancelWorkspaceTransforms();
             CancelWorkspacePickers();
-            LocalAdjustmentCheckBox.IsChecked = false;
+            SetLocalArea(false);
             FlushDocumentEdits();
         }
 
@@ -215,7 +216,7 @@ public partial class EditorSurface
                 CancelWorkspaceGesture();
                 CancelWorkspaceTransforms();
                 CancelWorkspacePickers();
-                LocalAdjustmentCheckBox.IsChecked = false;
+                SetLocalArea(false);
                 DeactivateAllMarkupTools();
                 UncheckAllBut();
                 ShowWorkspaceOptions(OptionContext.None);
@@ -255,26 +256,26 @@ public partial class EditorSurface
                 await RunCropDetectionAsync();
                 break;
             case WorkspaceAction.Resize:
-                StretchMenuItem_Click(source, args);
+                BeginResize();
                 break;
             case WorkspaceAction.Perspective:
                 await BeginPerspectiveAsync(source);
                 break;
             case WorkspaceAction.TriFold:
-                TriFoldCorrectionMenuItem_Click(source, args);
+                ShowTriFoldControls();
                 break;
             case WorkspaceAction.UnWarp:
                 ShowUnWarpControls();
                 await RunUnWarpDetectionAsync();
                 break;
             case WorkspaceAction.EdgeCorrection:
-                EdgeCorrectionMenuItem_Click(source, args);
+                ShowEdgeCorrectionControls();
                 break;
             case WorkspaceAction.GridStraighten:
-                GridStraightenMenuItem_Click(source, args);
+                ShowGridStraightenControls();
                 break;
             case WorkspaceAction.PreciseRotate:
-                PreciseRotateMenuItem_Click(source, args);
+                BeginPreciseRotation();
                 break;
             case WorkspaceAction.AspectRatio:
                 await ChooseAspectRatioAsync(source);
@@ -307,23 +308,20 @@ public partial class EditorSurface
             FluentWindow_PreviewKeyDown(sender, e);
     }
 
-    private bool CancelWorkspaceToolOnEscape()
+    internal bool CancelWorkspaceToolOnEscape()
     {
         if (markupTextControls.FirstOrDefault(control => control.IsEditing) is { } edit)
         {
             edit.CancelEdit();
             return true;
         }
-        bool toolWasActive = HasWorkspaceTransform() || activeCanvasTool != CanvasTool.None || markupEditing ||
-            isObjectEraseMode || isWhitePointPickerMode || isBlackPointPickerMode ||
-            ThresholdPanel.Visibility == Visibility.Visible || LocalAdjustmentCheckBox.IsChecked == true ||
-            workspaceOptionContext != OptionContext.None;
+        bool toolWasActive = ActiveTool != CanvasTool.None || markupEditing || workspaceOptionContext != OptionContext.None;
         if (!toolWasActive)
             return false;
         CancelWorkspaceGesture();
         CancelWorkspaceTransforms();
         CancelWorkspacePickers();
-        LocalAdjustmentCheckBox.IsChecked = false;
+        SetLocalArea(false);
         DeactivateAllMarkupTools();
         UncheckAllBut();
         ShowWorkspaceOptions(OptionContext.None);
@@ -335,18 +333,16 @@ public partial class EditorSurface
     internal void RouteWorkspaceKeyUp(object sender, KeyEventArgs e)
     {
         FluentWindow_PreviewKeyUp(sender, e);
-        QueueDocumentCommit();
+        OnWorkspaceKeyUp(sender, e);
     }
 
-    internal bool HasWorkspaceTransform() => CropButtonPanel.Visibility == Visibility.Visible ||
-        TransformButtonPanel.Visibility == Visibility.Visible || ResizeButtonsPanel.Visibility == Visibility.Visible ||
-        isTriFoldMode || isUnWarpMode || isEdgeCorrectionMode || isGridStraightenMode || isRotateMode;
+    internal bool HasWorkspaceTransform() => ActiveTransformTool != CanvasTool.None;
 
     private void CancelWorkspaceTransforms()
     {
         HideCroppingControls();
         HideTransformControls();
-        if (ResizeButtonsPanel.Visibility == Visibility.Visible)
+        if (geometryTool == CanvasTool.Resize)
             HideResizeControls();
         HideTriFoldControls();
         HideUnWarpControls();
@@ -401,7 +397,7 @@ public partial class EditorSurface
     internal string WorkspaceViewportStatus => workspacePointer is { } point
         ? $"{point.X:0}, {point.Y:0} px  |  {canvasScale.ScaleX:P0}" : $"{canvasScale.ScaleX:P0}";
 
-    internal (WorkspaceAction Action, string Label) WorkspaceActiveTool => activeCanvasTool switch
+    internal (WorkspaceAction Action, string Label) WorkspaceActiveTool => ActiveTool switch
     {
         CanvasTool.Distance => (WorkspaceAction.Distance, "Distance"),
         CanvasTool.Angle => (WorkspaceAction.Angle, "Angle"),
@@ -416,29 +412,28 @@ public partial class EditorSurface
         CanvasTool.ConstructionEdge => (WorkspaceAction.ConstructionEdge, "Construction edge"),
         CanvasTool.ConstructionLine => (WorkspaceAction.ConstructionLine, "Construction line"),
         CanvasTool.ConstructionPoint => (WorkspaceAction.ConstructionPoint, "Construction point"),
-        _ when isMarkupPenMode => (WorkspaceAction.MarkupPen, "Markup pen"),
-        _ when isMarkupHighlighterMode => (WorkspaceAction.MarkupHighlighter, "Highlighter"),
-        _ when isMarkupSelectMode => (WorkspaceAction.MarkupSelect, "Select markup"),
-        _ when isMarkupTextMode => (WorkspaceAction.MarkupText, "Markup text"),
-        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Line => (WorkspaceAction.MarkupLine, "Markup line"),
-        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Arrow => (WorkspaceAction.MarkupArrow, "Markup arrow"),
-        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Rectangle => (WorkspaceAction.MarkupRectangle, "Markup rectangle"),
-        _ when isMarkupShapeMode && activeMarkupShapeType == MarkupShapeType.Ellipse => (WorkspaceAction.MarkupEllipse, "Markup ellipse"),
-        _ when markupEditing && MarkupCanvas.IsHitTestVisible && MarkupCanvas.EditingMode == InkCanvasEditingMode.EraseByStroke
-            => (WorkspaceAction.MarkupEraser, "Markup eraser"),
-        _ when CropButtonPanel.Visibility == Visibility.Visible => (WorkspaceAction.Crop, "Crop"),
-        _ when ResizeButtonsPanel.Visibility == Visibility.Visible => (WorkspaceAction.Resize, "Resize"),
-        _ when isTriFoldMode => (WorkspaceAction.TriFold, "Tri-fold"),
-        _ when isUnWarpMode => (WorkspaceAction.UnWarp, "Un-warp"),
-        _ when isEdgeCorrectionMode => (WorkspaceAction.EdgeCorrection, "Edge correction"),
-        _ when isGridStraightenMode => (WorkspaceAction.GridStraighten, "Grid straighten"),
-        _ when isRotateMode => (WorkspaceAction.PreciseRotate, "Precise rotation"),
-        _ when TransformButtonPanel.Visibility == Visibility.Visible => (WorkspaceAction.Perspective, "Perspective"),
-        _ when isObjectEraseMode => (WorkspaceAction.ObjectErase, "Object erase"),
-        _ when isWhitePointPickerMode => (WorkspaceAction.WhitePicker, "White point"),
-        _ when isBlackPointPickerMode => (WorkspaceAction.BlackPicker, "Black point"),
-        _ when ThresholdPanel.Visibility == Visibility.Visible => (WorkspaceAction.Threshold, "Threshold"),
-        _ when LocalAdjustmentCheckBox.IsChecked == true => (WorkspaceAction.LocalArea, "Local area"),
+        CanvasTool.MarkupPen => (WorkspaceAction.MarkupPen, "Markup pen"),
+        CanvasTool.MarkupHighlighter => (WorkspaceAction.MarkupHighlighter, "Highlighter"),
+        CanvasTool.MarkupSelect => (WorkspaceAction.MarkupSelect, "Select markup"),
+        CanvasTool.MarkupText => (WorkspaceAction.MarkupText, "Markup text"),
+        CanvasTool.MarkupLine => (WorkspaceAction.MarkupLine, "Markup line"),
+        CanvasTool.MarkupArrow => (WorkspaceAction.MarkupArrow, "Markup arrow"),
+        CanvasTool.MarkupRectangle => (WorkspaceAction.MarkupRectangle, "Markup rectangle"),
+        CanvasTool.MarkupEllipse => (WorkspaceAction.MarkupEllipse, "Markup ellipse"),
+        CanvasTool.MarkupEraser => (WorkspaceAction.MarkupEraser, "Markup eraser"),
+        CanvasTool.Crop => (WorkspaceAction.Crop, "Crop"),
+        CanvasTool.Resize => (WorkspaceAction.Resize, "Resize"),
+        CanvasTool.TriFold => (WorkspaceAction.TriFold, "Tri-fold"),
+        CanvasTool.UnWarp => (WorkspaceAction.UnWarp, "Un-warp"),
+        CanvasTool.EdgeCorrection => (WorkspaceAction.EdgeCorrection, "Edge correction"),
+        CanvasTool.GridStraighten => (WorkspaceAction.GridStraighten, "Grid straighten"),
+        CanvasTool.PreciseRotate => (WorkspaceAction.PreciseRotate, "Precise rotation"),
+        CanvasTool.Perspective => (WorkspaceAction.Perspective, "Perspective"),
+        CanvasTool.ObjectErase => (WorkspaceAction.ObjectErase, "Object erase"),
+        CanvasTool.WhitePicker => (WorkspaceAction.WhitePicker, "White point"),
+        CanvasTool.BlackPicker => (WorkspaceAction.BlackPicker, "Black point"),
+        CanvasTool.Threshold => (WorkspaceAction.Threshold, "Threshold"),
+        CanvasTool.LocalArea => (WorkspaceAction.LocalArea, "Local area"),
         _ => (WorkspaceAction.Pan, "Pan")
     };
 

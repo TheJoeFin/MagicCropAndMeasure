@@ -32,10 +32,11 @@ public static class WhiteboardInkConverter
     /// Detects marks via HSV saturation (colored ink) and grayscale darkness.
     /// Returns the path to a cleaned temp PNG, or null if no speckles were found.
     /// </summary>
-    public static async Task<string?> RemoveSpecklesAsync(string imagePath, int minArea = DefaultSpeckleMinArea)
-    {
-        return await Task.Run(() => RemoveSpeckles(imagePath, minArea));
-    }
+    public static Task<string?> RemoveSpecklesAsync(string imagePath, int minArea = DefaultSpeckleMinArea) =>
+        RemoveSpecklesAsync(imagePath, allocate: null, minArea);
+
+    internal static Task<string?> RemoveSpecklesAsync(string imagePath, Func<string>? allocate, int minArea = DefaultSpeckleMinArea) =>
+        Task.Run(() => RemoveSpeckles(imagePath, minArea, allocate));
 
     /// <summary>
     /// Estimates the dominant stroke width in image pixels using the distance transform
@@ -53,10 +54,10 @@ public static class WhiteboardInkConverter
     /// binary image; this preprocessing step corrects that so the centerline is found cleanly.
     /// Returns the path to a modified temp PNG, or null if no hollow regions were found.
     /// </summary>
-    public static async Task<string?> FillHollowStrokesAsync(string imagePath)
-    {
-        return await Task.Run(() => FillHollowStrokes(imagePath));
-    }
+    public static Task<string?> FillHollowStrokesAsync(string imagePath) => FillHollowStrokesAsync(imagePath, allocate: null);
+
+    internal static Task<string?> FillHollowStrokesAsync(string imagePath, Func<string>? allocate) =>
+        Task.Run(() => FillHollowStrokes(imagePath, allocate));
 
     // Builds a binary mask where white = ink stroke, black = background.
     // Detects BOTH colored markers (via HSV saturation) and dark markers (via adaptive
@@ -98,7 +99,7 @@ public static class WhiteboardInkConverter
         return combined;
     }
 
-    private static string? RemoveSpeckles(string imagePath, int minArea)
+    private static string? RemoveSpeckles(string imagePath, int minArea, Func<string>? allocate)
     {
         using Mat bgr = CvInvoke.Imread(imagePath, ImreadModes.AnyColor);
         if (bgr.IsEmpty) return null;
@@ -166,9 +167,7 @@ public static class WhiteboardInkConverter
         using Mat result = bgr.Clone();
         result.SetTo(bgColor, speckleMask);
 
-        string tempPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".png");
-        CvInvoke.Imwrite(tempPath, result);
-        return tempPath;
+        return WriteWorkingImage(result, allocate);
     }
 
     private static double DetectStrokeWidth(string imagePath)
@@ -213,7 +212,7 @@ public static class WhiteboardInkConverter
         return Math.Round(radii[(int)(radii.Count * 0.75)] * 2.0, 1);
     }
 
-    private static string? FillHollowStrokes(string imagePath)
+    private static string? FillHollowStrokes(string imagePath, Func<string>? allocate)
     {
         using Mat bgr = CvInvoke.Imread(imagePath, ImreadModes.AnyColor);
         if (bgr.IsEmpty) return null;
@@ -248,9 +247,14 @@ public static class WhiteboardInkConverter
         using Mat result = bgr.Clone();
         result.SetTo(inkColor, hollowMask);
 
-        string tempPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".png");
-        CvInvoke.Imwrite(tempPath, result);
-        return tempPath;
+        return WriteWorkingImage(result, allocate);
+    }
+
+    private static string WriteWorkingImage(Mat image, Func<string>? allocate)
+    {
+        string path = allocate?.Invoke() ?? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".png");
+        CvInvoke.Imwrite(path, image);
+        return path;
     }
 
     private static List<Stroke> Convert(string imagePath, double displayWidth, double displayHeight)

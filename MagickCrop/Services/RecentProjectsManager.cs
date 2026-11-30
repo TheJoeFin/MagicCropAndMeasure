@@ -25,9 +25,7 @@ public class RecentProjectsManager
 
     public RecentProjectsManager()
     {
-        _appDataFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MagickCrop");
+        _appDataFolder = AppProfile.DataRoot;
 
         _projectsFolder = Path.Combine(_appDataFolder, "Projects");
         _thumbnailsFolder = Path.Combine(_appDataFolder, ThumbnailsFolder);

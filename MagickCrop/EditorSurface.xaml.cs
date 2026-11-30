@@ -12,6 +12,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -44,7 +45,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     double IMainWindowView.ImageActualWidth => MainImage.ActualWidth;
     double IMainWindowView.ImageActualHeight => MainImage.ActualHeight;
 
-    bool IMainWindowView.IsLocalAdjustment => LocalAdjustmentCheckBox.IsChecked == true;
+    bool IMainWindowView.IsLocalAdjustment => localAreaActive;
 
     bool IMainWindowView.HasMeasurements =>
         measurementTools.Count > 0
@@ -130,11 +131,12 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private readonly ObservableCollection<MarkupTextControl> markupTextControls = [];
     private System.Windows.Media.Color markupColor = System.Windows.Media.Colors.Red;
     private double markupSize = 3.0;
-    private bool isMarkupPenMode = false;
-    private bool isMarkupHighlighterMode = false;
-    private bool isMarkupSelectMode = false;
-    private bool isMarkupShapeMode = false;
-    private bool isMarkupTextMode = false;
+    private bool isMarkupPenMode => markupTool == CanvasTool.MarkupPen;
+    private bool isMarkupHighlighterMode => markupTool == CanvasTool.MarkupHighlighter;
+    private bool isMarkupSelectMode => markupTool == CanvasTool.MarkupSelect;
+    private bool isMarkupShapeMode => markupTool is CanvasTool.MarkupLine or CanvasTool.MarkupArrow
+        or CanvasTool.MarkupRectangle or CanvasTool.MarkupEllipse;
+    private bool isMarkupTextMode => markupTool == CanvasTool.MarkupText;
     private Rect? _selectionBoundsBeforeMove = null;
     private StrokeCollection? _strokesBeforeMove = null;
     private Rect? _selectionBoundsBeforeResize = null;
@@ -353,17 +355,20 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void MainImageSourceChanged(object? sender, EventArgs e) => UpdateMiniMap();
 
+    private static readonly Lazy<Task<bool>> ObjectEraseSupport = new(() => Task.Run(ObjectEraseHelper.IsSupported));
+
     private async void CheckObjectEraseAvailability()
     {
         try
         {
-            bool supported = await Task.Run(() => ObjectEraseHelper.IsSupported());
+            bool supported = await ObjectEraseSupport.Value;
             if (supported)
             {
                 ObjectEraseSeparator.Visibility = Visibility.Visible;
                 ObjectEraseMenuItem.Visibility = Visibility.Visible;
                 WorkspaceCapabilitiesChanged?.Invoke(this, EventArgs.Empty);
             }
+
         }
         catch
         {
@@ -1045,11 +1050,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Error", MessageBoxImage.Error);
         }
 
         return (image, (int)finalSize.Width, (int)finalSize.Height);
@@ -1105,7 +1106,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             });
         }
 
-        string tempFileName = await image.WriteToTempFileAsync();
+        string tempFileName = await image.WriteToTempFileAsync(allocate: WorkingImageAllocator);
         ViewModel.ImagePath = tempFileName;
 
         // Reset ImageGrid so it auto-sizes to the new image's aspect ratio.
@@ -1226,11 +1227,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -1269,9 +1266,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
             var imageInfo = new MagickImageInfo(imagePath);
             int width = (int)imageInfo.Width;
             int height = (int)imageInfo.Height;
-            Func<SaveOptions, BitmapSource> render = options => snapshot is null
-                ? RenderImageWithSelectedOverlays(width, height, options.IncludeMarkup, options.IncludeMeasurements)
-                : RenderDocumentSnapshot(snapshot, width, height, options.IncludeMarkup, options.IncludeMeasurements);
+            var renders = new AnnotatedExportCache((markup, measurements) => snapshot is null
+                ? RenderImageWithSelectedOverlays(width, height, markup, measurements)
+                : RenderDocumentSnapshot(snapshot, width, height, markup, measurements));
 
             // Create and show save options dialog in a window
             SaveOptionsDialog saveOptionsDialog = new(
@@ -1280,7 +1277,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 (options, cancellationToken) => EstimateSavedImageSizeAsync(
                     options,
                     imagePath,
-                    render,
+                    renders,
                     cancellationToken));
             Window dialogWindow = new()
             {
@@ -1315,6 +1312,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 RestoreDirectory = true,
                 FileName = $"{ViewModel.OpenedFileName}_edited{options.Extension}",
             };
+            AppProfile.IsolateFileDialog(saveFileDialog);
 
             if (saveFileDialog.ShowDialog(owner) != true)
             {
@@ -1325,7 +1323,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             string correctedImageFileName = saveFileDialog.FileName;
 
             using MagickImage image = options.IncludeMarkup || options.IncludeMeasurements
-                ? new MagickImage(EncodeBitmapAsPng(render(options)))
+                ? new MagickImage(await renders.GetPngAsync(options.IncludeMarkup, options.IncludeMeasurements))
                 : new MagickImage(imagePath);
             ApplySaveOptions(image, options);
 
@@ -1342,11 +1340,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -1357,7 +1351,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private static async Task<long> EstimateSavedImageSizeAsync(
         SaveOptions options,
         string imagePath,
-        Func<SaveOptions, BitmapSource> render,
+        AnnotatedExportCache renders,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1369,8 +1363,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 cancellationToken);
         }
 
-        BitmapSource renderedImage = render(options);
-        byte[] renderedImageBytes = EncodeBitmapAsPng(renderedImage);
+        byte[] renderedImageBytes = await renders.GetPngAsync(options.IncludeMarkup, options.IncludeMeasurements, cancellationToken);
 
         return await Task.Run(
             () => EncodeImageForSave(new MagickImage(renderedImageBytes), options, cancellationToken),
@@ -1389,15 +1382,6 @@ public partial class EditorSurface : UserControl, IMainWindowView
             cancellationToken.ThrowIfCancellationRequested();
             return image.ToByteArray(options.Format).LongLength;
         }
-    }
-
-    private static byte[] EncodeBitmapAsPng(BitmapSource image)
-    {
-        PngBitmapEncoder encoder = new();
-        encoder.Frames.Add(BitmapFrame.Create(image));
-        using MemoryStream stream = new();
-        encoder.Save(stream);
-        return stream.ToArray();
     }
 
     private static void ApplySaveOptions(MagickImage image, SaveOptions options)
@@ -1588,16 +1572,20 @@ public partial class EditorSurface : UserControl, IMainWindowView
     }
 
     private void LocalAdjustmentCheckBox_Checked(object sender, RoutedEventArgs e)
-    {
-        LocalAdjustmentRectangle.SetAppearance(
-            new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x8C, 0x00)),
-            showFill: false);
-        LocalAdjustmentRectangle.Visibility = Visibility.Visible;
-    }
+        => SetLocalArea(true);
 
     private void LocalAdjustmentCheckBox_Unchecked(object sender, RoutedEventArgs e)
+        => SetLocalArea(false);
+
+    private void SetLocalArea(bool active)
     {
-        LocalAdjustmentRectangle.Visibility = Visibility.Collapsed;
+        if (localAreaActive == active)
+            return;
+        localAreaActive = active;
+        if (active)
+            LocalAdjustmentRectangle.SetAppearance(new SolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00)), showFill: false);
+        LocalAdjustmentRectangle.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        LocalAdjustmentCheckBox.IsChecked = active;
     }
 
     private async void OpenFileButton_Click(object sender, RoutedEventArgs e)
@@ -2961,19 +2949,29 @@ public partial class EditorSurface : UserControl, IMainWindowView
     }
 
     private void WhitePointPickerToggle_Checked(object sender, RoutedEventArgs e)
+        => BeginPointPicker(white: true);
+
+    private void BlackPointPickerToggle_Checked(object sender, RoutedEventArgs e)
+        => BeginPointPicker(white: false);
+
+    private void BeginPointPicker(bool white)
     {
+        if (white ? isWhitePointPickerMode : isBlackPointPickerMode)
+            return;
+        var toggle = white ? WhitePointPickerToggle : BlackPointPickerToggle;
         if (string.IsNullOrWhiteSpace(ViewModel.ImagePath))
         {
-            WhitePointPickerToggle.IsChecked = false;
+            toggle.IsChecked = false;
             return;
         }
 
-        // Enable white point picker mode
-        isWhitePointPickerMode = true;
-        draggingMode = DraggingMode.WhitePointPicker;
-
-        // Change cursor to indicate picking mode
+        if (white)
+            isWhitePointPickerMode = true;
+        else
+            isBlackPointPickerMode = true;
+        draggingMode = white ? DraggingMode.WhitePointPicker : DraggingMode.BlackPointPicker;
         Cursor = Cursors.Cross;
+        toggle.IsChecked = true;
     }
 
     private void WhitePointPickerToggle_Unchecked(object sender, RoutedEventArgs e)
@@ -2982,22 +2980,6 @@ public partial class EditorSurface : UserControl, IMainWindowView
         isWhitePointPickerMode = false;
         draggingMode = DraggingMode.None;
         Cursor = null;
-    }
-
-    private void BlackPointPickerToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(ViewModel.ImagePath))
-        {
-            BlackPointPickerToggle.IsChecked = false;
-            return;
-        }
-
-        // Enable black point picker mode
-        isBlackPointPickerMode = true;
-        draggingMode = DraggingMode.BlackPointPicker;
-
-        // Change cursor to indicate picking mode
-        Cursor = Cursors.Cross;
     }
 
     private void BlackPointPickerToggle_Unchecked(object sender, RoutedEventArgs e)
@@ -3081,7 +3063,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 }
             }
 
-            if (LocalAdjustmentCheckBox.IsChecked == true)
+            if (localAreaActive)
             {
                 MagickGeometry region = LocalAdjustmentRectangle.CropShape;
 
@@ -3120,7 +3102,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 await Task.Run(() => ApplyColorPoint(magickImage));
             }
 
-            string tempFileName = await magickImage.WriteToTempFileAsync();
+            string tempFileName = await magickImage.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
             MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath, tempFileName);
             UndoRedo.AddUndo(undoRedoItem);
@@ -3149,7 +3131,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
     }
 
-    private void StretchMenuItem_Click(object sender, RoutedEventArgs e)
+    private void StretchMenuItem_Click(object sender, RoutedEventArgs e) => BeginResize();
+
+    private void BeginResize()
     {
         oldGridSize = new(ImageGrid.ActualWidth, ImageGrid.ActualHeight);
         resizeStartImageSize = new(MainImage.ActualWidth, MainImage.ActualHeight);
@@ -3174,6 +3158,12 @@ public partial class EditorSurface : UserControl, IMainWindowView
         HideEdgeCorrectionControls();
         HideGridStraightenControls();
 
+        ShowCropRectangle();
+    }
+
+    private void ShowCropRectangle()
+    {
+        geometryTool = CanvasTool.Crop;
         CropButtonPanel.Visibility = Visibility.Visible;
         CroppingRectangle.Visibility = Visibility.Visible;
     }
@@ -3205,7 +3195,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         magickImage.Crop(cropGeometry);
 
-        string tempFileName = await magickImage.WriteToTempFileAsync();
+        string tempFileName = await magickImage.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
         MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath, tempFileName);
         UndoRedo.AddUndo(undoRedoItem);
@@ -3236,6 +3226,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void HideCroppingControls()
     {
+        if (geometryTool == CanvasTool.Crop)
+            geometryTool = CanvasTool.None;
         CropButtonPanel.Visibility = Visibility.Collapsed;
         CroppingRectangle.Visibility = Visibility.Collapsed;
         HideCropQuadrilateralSelector();
@@ -3307,8 +3299,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         // Defensive: ensure transform elements stay hidden while in crop mode
         HideTransformControls();
-        CropButtonPanel.Visibility = Visibility.Visible;
-        CroppingRectangle.Visibility = Visibility.Visible;
+        ShowCropRectangle();
     }
 
     private void CropQuadrilateralSelector_ManualSelection(object? sender, EventArgs e)
@@ -3375,6 +3366,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         HideEdgeCorrectionControls();
         HideGridStraightenControls();
 
+        geometryTool = CanvasTool.Perspective;
         TransformButtonPanel.Visibility = Visibility.Visible;
         ApplyTransformButton.IsEnabled = selectedAspectRatio is not null;
 
@@ -3386,6 +3378,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void HideTransformControls()
     {
+        if (geometryTool == CanvasTool.Perspective)
+            geometryTool = CanvasTool.None;
         TransformButtonPanel.Visibility = Visibility.Collapsed;
         HideQuadrilateralSelector();
 
@@ -3579,7 +3573,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 return;
             }
 
-            string tempFileName = await result.WriteToTempFileAsync();
+            string tempFileName = await result.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
             MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath, tempFileName);
             UndoRedo.AddUndo(undoRedoItem);
@@ -3595,11 +3589,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Tri-Fold Correction Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Tri-Fold Correction Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -3936,7 +3926,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 return;
             }
 
-            string tempFileName = await result.WriteToTempFileAsync();
+            string tempFileName = await result.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
             MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath, tempFileName);
             UndoRedo.AddUndo(undoRedoItem);
@@ -3952,11 +3942,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Un-Warp Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Un-Warp Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -4187,10 +4173,16 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         if (edgeCorrectionPoints.Count == 0)
         {
+            const string message = "Place at least one point near a wavy edge before applying.";
+            if (documentSession is not null)
+            {
+                ShowEditorNotice(message, "Edge Correction", MessageBoxImage.Warning);
+                return;
+            }
             Wpf.Ui.Controls.MessageBox uiMessageBox = new()
             {
                 Title = "Edge Correction",
-                Content = "Place at least one point near a wavy edge before applying.",
+                Content = message,
                 PrimaryButtonText = "OK",
             };
             await uiMessageBox.ShowDialogAsync();
@@ -4217,7 +4209,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 return;
             }
 
-            string tempFileName = await result.WriteToTempFileAsync();
+            string tempFileName = await result.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
             MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath, tempFileName);
             UndoRedo.AddUndo(undoRedoItem);
@@ -4233,11 +4225,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Edge Correction Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Edge Correction Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -4533,10 +4521,16 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         if (!anyMoved)
         {
+            const string message = "Drag at least one interior grid point before applying.";
+            if (documentSession is not null)
+            {
+                ShowEditorNotice(message, "Grid Straighten", MessageBoxImage.Warning);
+                return;
+            }
             Wpf.Ui.Controls.MessageBox uiMessageBox = new()
             {
                 Title = "Grid Straighten",
-                Content = "Drag at least one interior grid point before applying.",
+                Content = message,
                 PrimaryButtonText = "OK",
             };
             await uiMessageBox.ShowDialogAsync();
@@ -4565,7 +4559,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 return;
             }
 
-            string tempFileName = await result.WriteToTempFileAsync();
+            string tempFileName = await result.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
             MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath, tempFileName);
             UndoRedo.AddUndo(undoRedoItem);
@@ -4581,11 +4575,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                ex.Message,
-                "Grid Straighten Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Grid Straighten Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -4750,7 +4740,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         magickImage.Resize(resizeGeometry);
 
-        string tempFileName = await magickImage.WriteToTempFileAsync();
+        string tempFileName = await magickImage.WriteToTempFileAsync(allocate: WorkingImageAllocator);
 
         // The grid already shows the new display size; resolve it (Height may still be auto)
         ImageGrid.UpdateLayout();
@@ -4784,6 +4774,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void HideResizeControls()
     {
+        if (geometryTool == CanvasTool.Resize)
+            geometryTool = CanvasTool.None;
         if (resizeOverlayBaseline is not null)
         {
             ImageGrid.Width = oldGridSize.Width;
@@ -4811,6 +4803,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         // Initialize resize input controls
         InitializeResizeInputs();
 
+        geometryTool = CanvasTool.Resize;
         ResizeButtonsPanel.Visibility = Visibility.Visible;
         ImageResizeGrip.Visibility = Visibility.Visible;
     }
@@ -5000,6 +4993,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private bool isObjectEraseMode = false;
 
     private void ObjectEraseMenuItem_Click(object sender, RoutedEventArgs e)
+        => BeginObjectErase();
+
+    private void BeginObjectErase()
     {
         if (string.IsNullOrWhiteSpace(ViewModel.ImagePath))
             return;
@@ -5059,12 +5055,14 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private void ShowThresholdControls()
     {
         HideObjectEraseControls();
+        thresholdActive = true;
         ThresholdPanel.Visibility = Visibility.Visible;
         EditHistogram.IsThresholdActive = true;
     }
 
     private void HideThresholdControls()
     {
+        thresholdActive = false;
         ThresholdPanel.Visibility = Visibility.Collapsed;
         EditHistogram.IsThresholdActive = false;
     }
@@ -5107,11 +5105,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         if (EraseMaskCanvas.Strokes.Count == 0)
         {
-            System.Windows.MessageBox.Show(
-                "Please paint over the objects you want to remove first.",
-                "No Mask",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            ShowEditorNotice("Please paint over the objects you want to remove first.", "No Mask", MessageBoxImage.Information);
             return;
         }
 
@@ -5124,7 +5118,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             double displayHeight = MainImage.ActualHeight;
 
             string resultPath = await ObjectEraseHelper.EraseObjectsAsync(
-                ViewModel.ImagePath!, strokes, displayWidth, displayHeight);
+                ViewModel.ImagePath!, strokes, displayWidth, displayHeight, WorkingImageAllocator);
 
             MagickImageUndoRedoItem undoRedoItem = new(MainImage, ViewModel.ImagePath!, resultPath);
             UndoRedo.AddUndo(undoRedoItem);
@@ -5137,11 +5131,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"Object Erase failed: {ex.Message}",
-                "Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice($"Object Erase failed: {ex.Message}", "Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -5481,6 +5471,16 @@ public partial class EditorSurface : UserControl, IMainWindowView
             isUpdatingFromScale = false;
         };
 
+        var displayInfo = new WpfTextBlock
+        {
+            Text = $"Display: {displayWidth:F0} × {displayHeight:F0} px",
+            Margin = new Thickness(0, 0, 0, 12),
+        };
+        if (documentSession is null)
+            displayInfo.Foreground = Brushes.Gray;
+        else
+            displayInfo.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
+
         StackPanel content = new()
         {
             Orientation = System.Windows.Controls.Orientation.Vertical,
@@ -5492,12 +5492,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                     Margin = new Thickness(0, 0, 0, 4),
                     FontWeight = FontWeights.SemiBold,
                 },
-                new WpfTextBlock
-                {
-                    Text = $"Display: {displayWidth:F0} × {displayHeight:F0} px",
-                    Margin = new Thickness(0, 0, 0, 12),
-                    Foreground = System.Windows.Media.Brushes.Gray,
-                },
+                displayInfo,
                 new WpfTextBlock { Text = "Real-world width:", Margin = new Thickness(0, 0, 0, 4) },
                 widthInput,
                 new WpfTextBlock { Text = "Real-world height:", Margin = new Thickness(0, 8, 0, 4) },
@@ -5506,6 +5501,21 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 unitsInput,
             },
         };
+
+        if (documentSession is not null)
+        {
+            const string hint = "Enter the image's real-world width or height, then choose a unit.";
+            var instruction = new WpfTextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            instruction.SetResourceReference(ForegroundProperty, "TextFillColorSecondaryBrush");
+            AutomationProperties.SetAutomationId(instruction, "CalibrationInstructions");
+            AutomationProperties.SetHelpText(instruction, hint);
+            AutomationProperties.SetAutomationId(widthInput, "CalibrationWidth");
+            AutomationProperties.SetName(widthInput, "Real-world width");
+            AutomationProperties.SetName(heightInput, "Real-world height");
+            AutomationProperties.SetAutomationId(unitsInput, "CalibrationUnits");
+            AutomationProperties.SetName(unitsInput, "Units");
+            content.Children.Insert(0, instruction);
+        }
 
         ContentDialog dialog = new()
         {
@@ -6370,13 +6380,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     }
 
     private void VerticalLineControl_RemoveControlRequested(object sender, EventArgs e)
-    {
-        if (sender is VerticalLineControl control)
-        {
-            ShapeCanvas.Children.Remove(control);
-            verticalLineControls.Remove(control);
-        }
-    }
+        => RemoveControlFromCanvas(sender, verticalLineControls);
 
     private void AddHorizontalLine()
     {
@@ -6390,13 +6394,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     }
 
     private void HorizontalLineControl_RemoveControlRequested(object sender, EventArgs e)
-    {
-        if (sender is HorizontalLineControl control)
-        {
-            ShapeCanvas.Children.Remove(control);
-            horizontalLineControls.Remove(control);
-        }
-    }
+        => RemoveControlFromCanvas(sender, horizontalLineControls);
 
     private void ShapeCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -6444,6 +6442,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         DrawingCanvas.Strokes.Add(stroke);
 
         ShowStrokeMeasurement(stroke, strokeInfo);
+        QueueDocumentCommit();
     }
 
     private void ShowStrokeMeasurement(Stroke stroke, StrokeInfo strokeInfo)
@@ -6464,6 +6463,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         {
             ShapeCanvas.Children.Remove(control);
             strokeMeasurements.Remove(control.GetStroke());
+            QueueDocumentCommit();
         }
     }
 
@@ -6725,11 +6725,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
             foreach (ToggleButton button in AllToolToggles())
             {
-                if (button == toggleButton)
-                    continue;
-
                 bool isTwin = keepTag is not null && button.Tag as string == keepTag;
-                button.IsChecked = isTwin;
+                button.IsChecked = button == toggleButton || isTwin;
             }
         }
         finally
@@ -7216,6 +7213,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         try
         {
             string previousPath = ViewModel.ImagePath!;
+            var allocate = WorkingImageAllocator;
             string tempFileName = await Task.Run(() =>
             {
                 using MagickImage mi = new(previousPath);
@@ -7224,7 +7222,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 mi.Rotate(angle);
 
                 // Rotation fills the corners with transparency, so keep an alpha-capable format.
-                return mi.WriteToTempFile(MagickFormat.Png);
+                return mi.WriteToTempFile(MagickFormat.Png, allocate);
             });
 
             MagickImageUndoRedoItem undoItem = new(MainImage, previousPath, tempFileName);
@@ -7239,7 +7237,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "Rotation Error", System.Windows.MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowEditorNotice(ex.Message, "Rotation Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -7283,6 +7281,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
     }
 
     private void PreciseRotateMenuItem_Click(object sender, RoutedEventArgs e)
+        => BeginPreciseRotation();
+
+    private void BeginPreciseRotation()
     {
         if (string.IsNullOrWhiteSpace(ViewModel.ImagePath))
             return;
@@ -7499,11 +7500,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void DeactivateAllMarkupTools()
     {
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupShapeMode = false;
-        isMarkupTextMode = false;
+        markupTool = CanvasTool.None;
         if (MarkupCanvas is not null)
         {
             MarkupCanvas.IsEnabled = false;
@@ -7653,51 +7650,60 @@ public partial class EditorSurface : UserControl, IMainWindowView
     }
 
     private void MarkupPenToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        isMarkupPenMode = true;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupShapeMode = false;
-        isMarkupTextMode = false;
-        UpdateMarkupCanvasForPen();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupPen);
 
     private void MarkupHighlighterToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        isMarkupHighlighterMode = true;
-        isMarkupPenMode = false;
-        isMarkupSelectMode = false;
-        isMarkupShapeMode = false;
-        isMarkupTextMode = false;
-        UpdateMarkupCanvasForHighlighter();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupHighlighter);
 
     private void MarkupEraserToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupShapeMode = false;
-        isMarkupTextMode = false;
-        MarkupCanvas.IsEnabled = true;
-        MarkupCanvas.IsHitTestVisible = true;
-        MarkupCanvas.EditingMode = InkCanvasEditingMode.EraseByStroke;
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupEraser);
 
     private void MarkupSelectToggle_Checked(object sender, RoutedEventArgs e)
+        => ActivateMarkupTool(CanvasTool.MarkupSelect);
+
+    private void ActivateMarkupTool(CanvasTool tool)
     {
-        isMarkupSelectMode = true;
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupShapeMode = false;
-        isMarkupTextMode = false;
-        MarkupCanvas.IsEnabled = true;
-        MarkupCanvas.IsHitTestVisible = true;
-        MarkupCanvas.EditingMode = InkCanvasEditingMode.Select;
-        UncheckMarkupAllBut(sender as ToggleButton);
+        if (markupTool == tool)
+            return;
+
+        ToggleButton button = tool switch
+        {
+            CanvasTool.MarkupPen => MarkupPenToggle,
+            CanvasTool.MarkupHighlighter => MarkupHighlighterToggle,
+            CanvasTool.MarkupEraser => MarkupEraserToggle,
+            CanvasTool.MarkupSelect => MarkupSelectToggle,
+            CanvasTool.MarkupLine => MarkupLineToggle,
+            CanvasTool.MarkupArrow => MarkupArrowToggle,
+            CanvasTool.MarkupRectangle => MarkupRectangleToggle,
+            CanvasTool.MarkupEllipse => MarkupEllipseToggle,
+            CanvasTool.MarkupText => MarkupTextToggle,
+            _ => throw new ArgumentOutOfRangeException(nameof(tool))
+        };
+        markupTool = tool;
+        if (isMarkupPenMode)
+            UpdateMarkupCanvasForPen();
+        else if (isMarkupHighlighterMode)
+            UpdateMarkupCanvasForHighlighter();
+        else if (tool is CanvasTool.MarkupEraser or CanvasTool.MarkupSelect)
+        {
+            MarkupCanvas.IsEnabled = true;
+            MarkupCanvas.IsHitTestVisible = true;
+            MarkupCanvas.EditingMode = tool == CanvasTool.MarkupEraser ? InkCanvasEditingMode.EraseByStroke : InkCanvasEditingMode.Select;
+        }
+        else
+        {
+            activeMarkupShapeType = tool switch
+            {
+                CanvasTool.MarkupLine => MarkupShapeType.Line,
+                CanvasTool.MarkupArrow => MarkupShapeType.Arrow,
+                CanvasTool.MarkupRectangle => MarkupShapeType.Rectangle,
+                CanvasTool.MarkupEllipse => MarkupShapeType.Ellipse,
+                _ => activeMarkupShapeType
+            };
+            DisableMarkupCanvas();
+        }
+        UncheckMarkupAllBut(button);
+        button.IsChecked = true;
     }
 
     #region Markup Group Selection
@@ -7912,74 +7918,26 @@ public partial class EditorSurface : UserControl, IMainWindowView
     #endregion Markup Group Selection
 
     private void MarkupLineToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        activeMarkupShapeType = MagickCrop.Models.MarkupShapeType.Line;
-        isMarkupShapeMode = true;
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupTextMode = false;
-        DisableMarkupCanvas();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupLine);
 
     private void MarkupArrowToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        activeMarkupShapeType = MagickCrop.Models.MarkupShapeType.Arrow;
-        isMarkupShapeMode = true;
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupTextMode = false;
-        DisableMarkupCanvas();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupArrow);
 
     private void MarkupRectangleToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        activeMarkupShapeType = MagickCrop.Models.MarkupShapeType.Rectangle;
-        isMarkupShapeMode = true;
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupTextMode = false;
-        DisableMarkupCanvas();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupRectangle);
 
     private void MarkupEllipseToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        activeMarkupShapeType = MagickCrop.Models.MarkupShapeType.Ellipse;
-        isMarkupShapeMode = true;
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupTextMode = false;
-        DisableMarkupCanvas();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupEllipse);
 
     private void MarkupTextToggle_Checked(object sender, RoutedEventArgs e)
-    {
-        isMarkupTextMode = true;
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupShapeMode = false;
-        DisableMarkupCanvas();
-        UncheckMarkupAllBut(sender as ToggleButton);
-    }
+        => ActivateMarkupTool(CanvasTool.MarkupText);
 
     private void MarkupToolToggle_Clicked(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton toggle || toggle.IsChecked is true)
             return;
 
-        isMarkupPenMode = false;
-        isMarkupHighlighterMode = false;
-        isMarkupSelectMode = false;
-        isMarkupShapeMode = false;
-        isMarkupTextMode = false;
+        markupTool = CanvasTool.None;
         DisableMarkupCanvas();
         draggingMode = DraggingMode.None;
     }
@@ -8178,15 +8136,11 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         try
         {
-            string? resultPath = await WhiteboardInkConverter.FillHollowStrokesAsync(ViewModel.ImagePath);
+            string? resultPath = await WhiteboardInkConverter.FillHollowStrokesAsync(ViewModel.ImagePath, WorkingImageAllocator);
 
             if (resultPath is null)
             {
-                System.Windows.MessageBox.Show(
-                    "No hollow stroke interiors were found in the image.",
-                    "Fill Hollow Strokes",
-                    System.Windows.MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                ShowEditorNotice("No hollow stroke interiors were found in the image.", "Fill Hollow Strokes", MessageBoxImage.Information);
                 return;
             }
 
@@ -8200,11 +8154,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"Fill Hollow Strokes failed: {ex.Message}",
-                "Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice($"Fill Hollow Strokes failed: {ex.Message}", "Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -8254,15 +8204,11 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         try
         {
-            string? resultPath = await WhiteboardInkConverter.RemoveSpecklesAsync(ViewModel.ImagePath);
+            string? resultPath = await WhiteboardInkConverter.RemoveSpecklesAsync(ViewModel.ImagePath, WorkingImageAllocator);
 
             if (resultPath is null)
             {
-                System.Windows.MessageBox.Show(
-                    "No small speckles were found in the image.",
-                    "Clean Whiteboard",
-                    System.Windows.MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                ShowEditorNotice("No small speckles were found in the image.", "Clean Whiteboard", MessageBoxImage.Information);
                 return;
             }
 
@@ -8276,11 +8222,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"Clean Whiteboard failed: {ex.Message}",
-                "Error",
-                System.Windows.MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowEditorNotice($"Clean Whiteboard failed: {ex.Message}", "Error", MessageBoxImage.Error);
         }
         finally
         {

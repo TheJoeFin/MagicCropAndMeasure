@@ -74,7 +74,7 @@ public partial class EditorSurface
         if (action == WorkspaceAction.ImageOptions)
             return true;
 
-        bool enableLocalArea = LocalAdjustmentCheckBox.IsChecked != true;
+        bool enableLocalArea = !localAreaActive;
         CancelWorkspaceGesture();
         CancelWorkspaceTransforms();
         CancelWorkspacePickers();
@@ -87,16 +87,16 @@ public partial class EditorSurface
                 ShowThresholdControls();
                 break;
             case WorkspaceAction.LocalArea:
-                LocalAdjustmentCheckBox.IsChecked = enableLocalArea;
+                SetLocalArea(enableLocalArea);
                 break;
             case WorkspaceAction.WhitePicker:
-                WhitePointPickerToggle.IsChecked = true;
+                BeginPointPicker(white: true);
                 break;
             case WorkspaceAction.BlackPicker:
-                BlackPointPickerToggle.IsChecked = true;
+                BeginPointPicker(white: false);
                 break;
             case WorkspaceAction.ObjectErase:
-                ObjectEraseMenuItem_Click(this, new RoutedEventArgs());
+                BeginObjectErase();
                 break;
         }
         return true;

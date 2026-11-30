@@ -20,6 +20,8 @@ public partial class MainWindowViewModel : ObservableObject
     internal IMainWindowView? EditorView => _view;
     internal Action<bool>? WorkspaceMoveHistory { get; set; }
     internal Func<bool, bool>? WorkspaceCanMoveHistory { get; set; }
+    internal Func<string>? WorkspaceAllocateImage { get; set; }
+    internal Action<string, string, MessageBoxImage>? WorkspaceNotice { get; set; }
 
     public void SetView(IMainWindowView view)
     {
@@ -224,6 +226,11 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (WorkspaceNotice is { } notify)
+            {
+                notify(ex.Message, "Copy Error", MessageBoxImage.Error);
+                return;
+            }
             Wpf.Ui.Controls.MessageBox uiMessageBox = new()
             {
                 Title = "Copy Error",
@@ -264,6 +271,11 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (WorkspaceNotice is { } notify)
+            {
+                notify(ex.Message, "Share Error", MessageBoxImage.Error);
+                return;
+            }
             Wpf.Ui.Controls.MessageBox uiMessageBox = new()
             {
                 Title = "Share Error",
@@ -462,7 +474,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             // Write with an explicit encoder so operations that introduce transparency
             // are promoted to a format that preserves it.
-            string tempFileName = await magickImage.WriteToTempFileAsync();
+            string tempFileName = await magickImage.WriteToTempFileAsync(allocate: WorkspaceAllocateImage);
 
             MagickImageUndoRedoItem undoRedoItem = new(_view.MainImageControl, ImagePath, tempFileName);
             UndoRedo.AddUndo(undoRedoItem);
@@ -474,11 +486,11 @@ public partial class MainWindowViewModel : ObservableObject
         catch (Exception ex)
         {
             // Never let an image operation take down the app; surface it instead.
-            System.Windows.MessageBox.Show(
-                $"The image operation could not be completed.\n\n{ex.Message}",
-                "Image Operation Failed",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Warning);
+            string message = $"The image operation could not be completed.\n\n{ex.Message}";
+            if (WorkspaceNotice is { } report)
+                report(message, "Image Operation Failed", MessageBoxImage.Warning);
+            else
+                System.Windows.MessageBox.Show(message, "Image Operation Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {

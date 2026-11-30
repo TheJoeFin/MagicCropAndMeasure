@@ -9,9 +9,11 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Windows.ApplicationModel;
 using Windows.Devices.Enumeration;
+using InfoBarSeverity = Wpf.Ui.Controls.InfoBarSeverity;
 
 namespace MagickCrop.Workspace;
 
@@ -19,7 +21,9 @@ public partial class WorkspaceShell
 {
     private bool cameraAvailable;
     private bool capturingPhoto;
+    private int recentsVersion;
     public AsyncRelayCommand<WorkspaceRecent> OpenRecent { get; }
+    public AsyncRelayCommand<WorkspaceRecent> RemoveRecent { get; }
     public ObservableCollection<WorkspaceRecent> Recents { get; } = [];
 
     private async Task OpenRecentAsync(WorkspaceRecent? entry)
@@ -28,33 +32,96 @@ public partial class WorkspaceShell
             await OpenAsync(entry.Path, entry.Kind);
     }
 
-    private void UpdateRecents()
+    private async Task UpdateRecentsAsync()
     {
+        int version = ++recentsVersion;
         try
         {
-            var entries = storage.GetRecents().Select(item => new WorkspaceRecent(item.Path, item.Kind, item.Label, null))
-                .Concat(Singleton<RecentProjectsManager>.Instance.RecentProjects
-                    .Select(item => new WorkspaceRecent(item.PackagePath, WorkspaceOpenKind.Recovery, $"{item.Name} (legacy recent)", item.Thumbnail)))
-                .DistinctBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase).Take(16).ToArray();
+            var entries = await Task.Run(storage.GetRecents);
+            if (version != recentsVersion || finishingClose)
+                return;
             Recents.Clear();
             foreach (var entry in entries)
-                Recents.Add(entry);
+                Recents.Add(new(entry.Path, entry.Kind, entry.Thumbnail));
         }
         catch (Exception ex) when (IsFileFailure(ex))
         {
-            Report($"Could not read recent projects: {ex.Message}");
+            Report($"Could not read recent projects: {ex.Message}", InfoBarSeverity.Warning);
         }
     }
 
-    private void RecentMenuOpened(object sender, RoutedEventArgs e)
+    private async Task RemoveRecentAsync(WorkspaceRecent? entry)
+    {
+        if (entry is null)
+            return;
+        try
+        {
+            await Task.Run(() => storage.RemoveRecent(entry.Path));
+            await UpdateRecentsAsync();
+        }
+        catch (Exception ex) when (IsFileFailure(ex))
+        {
+            Report($"Could not remove the recent file: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    private async Task RememberRecentAsync(string path, WorkspaceTab tab)
+    {
+        try
+        {
+            BitmapSource? thumbnail = null;
+            if (tab.Surface.MainImage.Source is BitmapSource image)
+            {
+                double scale = Math.Min(1, 72.0 / Math.Max(image.PixelWidth, image.PixelHeight));
+                thumbnail = new TransformedBitmap(image, new ScaleTransform(scale, scale));
+                thumbnail.Freeze();
+            }
+            await Task.Run(() => storage.Remember(path, thumbnail));
+            await UpdateRecentsAsync();
+        }
+        catch (Exception ex) when (IsFileFailure(ex))
+        {
+            Trace.TraceWarning("Could not remember a recent: {0}", ex.Message);
+        }
+    }
+
+    private async void RecentMenuOpened(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem menu || e.Source != sender)
             return;
 
-        UpdateRecents();
+        await UpdateRecentsAsync();
+        PopulateRecentMenu(menu);
+    }
+
+    private void PopulateRecentMenu(MenuItem menu)
+    {
         menu.Items.Clear();
         foreach (var entry in Recents)
-            menu.Items.Add(new MenuItem { Header = entry.Label, ToolTip = entry.Path, Command = OpenRecent, CommandParameter = entry });
+        {
+            var caption = new StackPanel();
+            caption.Children.Add(new TextBlock { Text = entry.Label });
+            var folder = new TextBlock { Text = entry.Folder, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 250 };
+            folder.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            caption.Children.Add(folder);
+            var remove = new MenuItem { Header = "Remove from list", Command = RemoveRecent, CommandParameter = entry };
+            var row = new MenuItem
+            {
+                Header = caption,
+                Icon = entry.Thumbnail is null ? null : new Image { Source = entry.Thumbnail, Width = 24, Height = 20 },
+                ToolTip = entry.Path,
+                Command = OpenRecent,
+                CommandParameter = entry,
+                ContextMenu = new ContextMenu { Items = { remove } }
+            };
+            remove.Click += async (_, _) =>
+            {
+                if (RemoveRecent.ExecutionTask is { } removal)
+                    await removal;
+                PopulateRecentMenu(menu);
+            };
+            menu.Items.Add(row);
+        }
         if (menu.Items.Count == 0)
             menu.Items.Add(new MenuItem { Header = "No recent files", IsEnabled = false });
     }
@@ -63,7 +130,7 @@ public partial class WorkspaceShell
     {
         if (ClipboardHelper.GetImageFromClipboard() is not { } image)
         {
-            Report("The clipboard does not contain a readable image.");
+            Report("The clipboard does not contain a readable image.", InfoBarSeverity.Warning);
             return;
         }
         await OpenAsync(ClipboardHelper.SaveImageToTempFile(image), WorkspaceOpenKind.TemporaryImage);
@@ -101,7 +168,7 @@ public partial class WorkspaceShell
         }
         catch (COMException ex)
         {
-            Report($"Camera import failed: {ex.Message}");
+            Report($"Camera import failed: {ex.Message}", InfoBarSeverity.Error);
         }
         finally
         {
@@ -137,10 +204,11 @@ public partial class WorkspaceShell
 
 public sealed class WorkspaceRecent
 {
-    internal WorkspaceRecent(string path, WorkspaceOpenKind kind, string label, BitmapSource? thumbnail) =>
-        (Path, Kind, Label, Thumbnail) = (path, kind, label, thumbnail);
+    internal WorkspaceRecent(string path, WorkspaceOpenKind kind, BitmapSource? thumbnail) =>
+        (Path, Kind, Thumbnail) = (path, kind, thumbnail);
     public string Path { get; }
     internal WorkspaceOpenKind Kind { get; }
-    public string Label { get; }
+    public string Label => System.IO.Path.GetFileName(Path);
+    public string? Folder => System.IO.Path.GetDirectoryName(Path);
     public BitmapSource? Thumbnail { get; }
 }

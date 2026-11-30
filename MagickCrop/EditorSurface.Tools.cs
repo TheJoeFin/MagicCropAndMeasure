@@ -8,10 +8,42 @@ public partial class EditorSurface
     private enum CanvasTool
     {
         None, Distance, Angle, Rectangle, Polygon, Circle, HorizontalGuide, VerticalGuide, Ink,
-        ConstructionEdge, ConstructionPoint, ConstructionLine, ConstructionBoundary, ConstructionFace
+        ConstructionEdge, ConstructionPoint, ConstructionLine, ConstructionBoundary, ConstructionFace,
+        Crop, Resize, Perspective, TriFold, UnWarp, EdgeCorrection, GridStraighten, PreciseRotate,
+        ObjectErase, Threshold, LocalArea, WhitePicker, BlackPicker,
+        MarkupSelect, MarkupPen, MarkupHighlighter, MarkupEraser, MarkupLine, MarkupArrow,
+        MarkupRectangle, MarkupEllipse, MarkupText
     }
 
     private CanvasTool activeCanvasTool;
+    private CanvasTool geometryTool;
+    private bool thresholdActive;
+    private bool localAreaActive;
+    private CanvasTool markupTool;
+
+    private CanvasTool ActiveTransformTool => geometryTool switch
+    {
+        CanvasTool.Crop or CanvasTool.Resize => geometryTool,
+        _ when isTriFoldMode => CanvasTool.TriFold,
+        _ when isUnWarpMode => CanvasTool.UnWarp,
+        _ when isEdgeCorrectionMode => CanvasTool.EdgeCorrection,
+        _ when isGridStraightenMode => CanvasTool.GridStraighten,
+        _ when isRotateMode => CanvasTool.PreciseRotate,
+        _ => geometryTool
+    };
+
+    private CanvasTool ActiveImageTool =>
+        isObjectEraseMode ? CanvasTool.ObjectErase :
+        isWhitePointPickerMode ? CanvasTool.WhitePicker :
+        isBlackPointPickerMode ? CanvasTool.BlackPicker :
+        thresholdActive ? CanvasTool.Threshold :
+        localAreaActive ? CanvasTool.LocalArea : CanvasTool.None;
+
+    private CanvasTool ActiveTool =>
+        activeCanvasTool != CanvasTool.None ? activeCanvasTool :
+        markupTool != CanvasTool.None && (markupTool != CanvasTool.MarkupEraser || markupEditing) ? markupTool :
+        ActiveTransformTool is { } transform && transform != CanvasTool.None ? transform : ActiveImageTool;
+
     private bool measurementEditing;
     private bool markupEditing;
     private bool constructionEditing;

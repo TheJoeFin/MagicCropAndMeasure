@@ -23,7 +23,7 @@
                 <StackPanel Orientation="Horizontal">
                     <Menu x:Name="CommandMenu" AutomationProperties.Name="Workspace commands"
                           Style="{StaticResource WorkspaceMenuStrip}" VerticalAlignment="Center">
-                        <MenuItem Header="_File" Style="{StaticResource WorkspaceMenuHeading}">
+                        <MenuItem AutomationProperties.AutomationId="FileMenu" Header="_File" Style="{StaticResource WorkspaceMenuHeading}">
                             <MenuItem Header="_Open..." Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding Run}" CommandParameter="Open" InputGestureText="Ctrl+O" />
                             <MenuItem Header="_Paste image" Icon="{ui:SymbolIcon ClipboardPaste24}" Command="{Binding Run}" CommandParameter="Paste" InputGestureText="Ctrl+V" />
                             <MenuItem Header="Sample image" Icon="{ui:SymbolIcon Image24}" Command="{Binding Run}" CommandParameter="Sample" />
@@ -34,12 +34,12 @@
                             <Separator />
                             <MenuItem Header="_Save project" Icon="{ui:SymbolIcon Save24}" Command="{Binding Run}" CommandParameter="Save" InputGestureText="Ctrl+S" />
                             <MenuItem Header="Save project as..." Icon="{ui:SymbolIcon SaveCopy24}" Command="{Binding Run}" CommandParameter="SaveAs" InputGestureText="Ctrl+Shift+S" />
-                            <MenuItem Header="_Export image..." Icon="{ui:SymbolIcon ImageArrowForward24}" Command="{Binding Run}" CommandParameter="Export" />
+                            <MenuItem Header="_Export image..." Icon="{ui:SymbolIcon ImageArrowForward24}" Command="{Binding Run}" CommandParameter="Export" InputGestureText="Ctrl+E" />
                             <MenuItem Header="Share image..." Icon="{ui:SymbolIcon Share24}" Command="{Binding Run}" CommandParameter="Share" />
                             <MenuItem Header="Destination folder" Icon="{ui:SymbolIcon FolderArrowRight24}" Command="{Binding Run}" CommandParameter="Destination" />
                             <Separator />
                             <MenuItem Header="_Close tab" Icon="{ui:SymbolIcon DocumentDismiss24}" Command="{Binding Run}" CommandParameter="Close" InputGestureText="Ctrl+W" />
-                            <MenuItem Header="Close all tabs" Command="{Binding Run}" CommandParameter="CloseAll" />
+                            <MenuItem Header="Close all tabs" Command="{Binding Run}" CommandParameter="CloseAll" InputGestureText="Ctrl+Shift+W" />
                         </MenuItem>
                         <MenuItem Header="_Transform" Style="{StaticResource WorkspaceMenuHeading}">
                             <MenuItem Header="Rotate clockwise" Icon="{ui:SymbolIcon RotateRight24}" Command="{Binding Run}" CommandParameter="RotateClockwise" />
@@ -48,7 +48,7 @@
                             <MenuItem Header="Flip horizontal" Icon="{ui:SymbolIcon FlipHorizontal24}" Command="{Binding Run}" CommandParameter="FlipHorizontal" />
                             <MenuItem Header="Flip vertical" Icon="{ui:SymbolIcon FlipVertical24}" Command="{Binding Run}" CommandParameter="FlipVertical" />
                             <Separator />
-                            <MenuItem Header="_Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" />
+                            <MenuItem Header="_Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" />
                             <MenuItem Header="_Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
                             <MenuItem Header="_Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
                             <MenuItem Header="Aspect ratio..." Icon="{ui:SymbolIcon RatioOneToOne24}" Command="{Binding Run}" CommandParameter="AspectRatio" />
@@ -95,9 +95,9 @@
                                 <MenuItem Header="Convert to ink" Command="{Binding Run}" CommandParameter="ConvertToInk" />
                             </MenuItem>
                         </MenuItem>
-                        <MenuItem Header="_View" Style="{StaticResource WorkspaceMenuHeading}">
-                            <MenuItem Header="_Fit image" Icon="{ui:SymbolIcon ZoomFit24}" Command="{Binding Run}" CommandParameter="Fit" />
-                            <MenuItem Header="_Actual size" Icon="{ui:SymbolIcon RatioOneToOne24}" Command="{Binding Run}" CommandParameter="ActualSize" />
+                        <MenuItem AutomationProperties.AutomationId="ViewMenu" Header="_View" Style="{StaticResource WorkspaceMenuHeading}">
+                            <MenuItem Header="_Fit image" Icon="{ui:SymbolIcon ZoomFit24}" Command="{Binding Run}" CommandParameter="Fit" InputGestureText="Ctrl+0" />
+                            <MenuItem Header="_Actual size" Icon="{ui:SymbolIcon RatioOneToOne24}" Command="{Binding Run}" CommandParameter="ActualSize" InputGestureText="Ctrl+1" />
                             <MenuItem Header="Fit transform" Icon="{ui:SymbolIcon ScaleFit24}" Command="{Binding Run}" CommandParameter="FitTransform" />
                             <MenuItem Header="Reset zoom and pan" Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding Run}" CommandParameter="ResetView" />
                             <MenuItem x:Name="AllowOutsideHandles" Header="Allow handles outside image"
@@ -120,12 +120,12 @@
                                    Command="{Binding Run}" CommandParameter="Open" />
                         <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save project (Ctrl+S)"
                                    Command="{Binding Run}" CommandParameter="Save" />
-                        <ui:Button x:Name="ExportShortcut" Icon="{ui:SymbolIcon ImageArrowForward24}" ToolTip="Export image"
+                        <ui:Button x:Name="ExportShortcut" Icon="{ui:SymbolIcon ImageArrowForward24}" ToolTip="Export image (Ctrl+E)"
                                    Command="{Binding Run}" CommandParameter="Export" />
                         <Border Margin="3,6" Width="1" Background="{ui:ThemeResource ControlStrokeColorDefaultBrush}" />
-                        <ui:Button Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Undo (Ctrl+Z)"
+                        <ui:Button AutomationProperties.AutomationId="UndoShortcut" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Undo (Ctrl+Z)"
                                    Command="{Binding Run}" CommandParameter="Undo" />
-                        <ui:Button Icon="{ui:SymbolIcon ArrowRedo24}" ToolTip="Redo (Ctrl+Y)"
+                        <ui:Button AutomationProperties.AutomationId="RedoShortcut" Icon="{ui:SymbolIcon ArrowRedo24}" ToolTip="Redo (Ctrl+Y or Ctrl+Shift+Z)"
                                    Command="{Binding Run}" CommandParameter="Redo" />
                     </StackPanel>
                 </StackPanel>
@@ -134,6 +134,11 @@
                     BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                 <ContentPresenter x:Name="ToolOptionsHost" AutomationProperties.Name="Active tool options" />
             </Border>
+            <local:WorkspaceInfoBar x:Name="WorkspaceNotice" DockPanel.Dock="Top" IsClosable="True" IsOpen="False"
+                                    Style="{StaticResource {x:Type ui:InfoBar}}"
+                                    AutomationProperties.LiveSetting="Assertive" />
+            <ProgressBar x:Name="OpenProgress" DockPanel.Dock="Top" Height="3" Visibility="Collapsed"
+                         IsIndeterminate="True" AutomationProperties.Name="Opening a document" />
             <Border DockPanel.Dock="Bottom" Padding="7,3" MinHeight="23"
                     BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
                 <Grid TextElement.FontSize="11">
@@ -156,12 +161,13 @@
                         <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
                     </Menu.ItemsPanel>
                     <MenuItem Header="Pan" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
-                              Command="{Binding Run}" CommandParameter="Pan">
+                              Command="{Binding Run}" CommandParameter="Pan" InputGestureText="H" ToolTip="Pan (H)"
+                              AutomationProperties.Name="Pan (H)">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="HandRight24" FontSize="18" /></MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="Transform tools" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Crop24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" />
+                        <MenuItem Header="Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" ToolTip="Crop (C)" />
                         <MenuItem Header="Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
                         <MenuItem Header="Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
                         <MenuItem Header="Precise rotation" Icon="{ui:SymbolIcon ArrowRotateClockwise24}" Command="{Binding Run}" CommandParameter="PreciseRotate" />
@@ -175,29 +181,30 @@
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Eyedropper24" FontSize="18" /></MenuItem.Icon>
                         <MenuItem Header="Local area" Icon="{ui:SymbolIcon SelectObject24}" Command="{Binding Run}" CommandParameter="LocalArea" />
                         <MenuItem Header="White point" Icon="{ui:SymbolIcon Eyedropper24}" Command="{Binding Run}" CommandParameter="WhitePicker" />
-                        <MenuItem Header="Black point" Icon="{ui:SymbolIcon Eyedropper24}" Command="{Binding Run}" CommandParameter="BlackPicker" />
-                        <MenuItem Header="Object erase" Icon="{ui:SymbolIcon Eraser24}" Command="{Binding Run}" CommandParameter="ObjectErase" />
+                        <MenuItem Header="Black point" Icon="{ui:SymbolIcon CircleHalfFill24}" Command="{Binding Run}" CommandParameter="BlackPicker" />
+                        <MenuItem Header="Object erase" Icon="{ui:SymbolIcon EraserTool24}" Command="{Binding Run}" CommandParameter="ObjectErase" />
                     </MenuItem>
                     <Separator Width="22" Margin="0,4" HorizontalAlignment="Center" />
                     <MenuItem Header="Distance" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
-                              Command="{Binding Run}" CommandParameter="Distance">
+                              Command="{Binding Run}" CommandParameter="Distance" InputGestureText="D" ToolTip="Distance (D)"
+                              AutomationProperties.Name="Distance (D)">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Ruler24" FontSize="18" /></MenuItem.Icon>
                     </MenuItem>
-                    <MenuItem Header="Shapes and guides" Style="{StaticResource WorkspaceRailItem}">
+                    <MenuItem AutomationProperties.AutomationId="ShapesRail" Header="Shapes and guides" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="DataPie24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Angle" Icon="{ui:SymbolIcon DataPie24}" Command="{Binding Run}" CommandParameter="Angle" />
-                        <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon RectangleLandscape24}" Command="{Binding Run}" CommandParameter="Rectangle" />
+                        <MenuItem AutomationProperties.AutomationId="AngleRailChoice" Header="Angle" Icon="{ui:SymbolIcon DataPie24}" Command="{Binding Run}" CommandParameter="Angle" InputGestureText="A" ToolTip="Angle (A)" />
+                        <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon RectangleLandscape24}" Command="{Binding Run}" CommandParameter="Rectangle" InputGestureText="R" ToolTip="Rectangle (R)" />
                         <MenuItem Header="Circle" Icon="{ui:SymbolIcon Circle24}" Command="{Binding Run}" CommandParameter="Circle" />
-                        <MenuItem Header="Polygon" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Polygon" />
+                        <MenuItem Header="Polygon" Icon="{ui:SymbolIcon SquareHintHexagon24}" Command="{Binding Run}" CommandParameter="Polygon" />
                         <Separator />
                         <MenuItem Header="Horizontal guide" Icon="{ui:SymbolIcon SplitHorizontal24}" Command="{Binding Run}" CommandParameter="HorizontalGuide" />
                         <MenuItem Header="Vertical guide" Icon="{ui:SymbolIcon SplitVertical24}" Command="{Binding Run}" CommandParameter="VerticalGuide" />
-                        <MenuItem Header="Freehand length" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MeasureInk" />
+                        <MenuItem Header="Freehand length" Icon="{ui:SymbolIcon LineStyleSketch24}" Command="{Binding Run}" CommandParameter="MeasureInk" />
                     </MenuItem>
                     <MenuItem Header="Construction tools" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Connector24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Draw edge" Icon="{ui:SymbolIcon Line24}" Command="{Binding Run}" CommandParameter="ConstructionEdge" />
-                        <MenuItem Header="Add point" Icon="{ui:SymbolIcon Circle24}" Command="{Binding Run}" CommandParameter="ConstructionPoint" />
+                        <MenuItem Header="Draw edge" Icon="{ui:SymbolIcon LineFlowDiagonalUpRight24}" Command="{Binding Run}" CommandParameter="ConstructionEdge" />
+                        <MenuItem Header="Add point" Icon="{ui:SymbolIcon CircleSmall24}" Command="{Binding Run}" CommandParameter="ConstructionPoint" />
                         <MenuItem Header="Connect points" Icon="{ui:SymbolIcon Connector24}" Command="{Binding Run}" CommandParameter="ConstructionLine" />
                         <MenuItem Header="Find boundary point" Icon="{ui:SymbolIcon TargetAdd24}" Command="{Binding Run}" CommandParameter="ConstructionBoundary" />
                         <MenuItem Header="Select faces" Icon="{ui:SymbolIcon TableCellsMerge24}" Command="{Binding Run}" CommandParameter="ConstructionFace" />
@@ -205,16 +212,16 @@
                     <Separator Width="22" Margin="0,4" HorizontalAlignment="Center" />
                     <MenuItem Header="Markup tools" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Edit24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Select" Icon="{ui:SymbolIcon SelectObject24}" Command="{Binding Run}" CommandParameter="MarkupSelect" />
-                        <MenuItem Header="Pen" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MarkupPen" />
+                        <MenuItem Header="Select" Icon="{ui:SymbolIcon SelectAllOn24}" Command="{Binding Run}" CommandParameter="MarkupSelect" InputGestureText="V" ToolTip="Select markup (V)" />
+                        <MenuItem Header="Pen" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MarkupPen" InputGestureText="P" ToolTip="Markup pen (P)" />
                         <MenuItem Header="Highlighter" Icon="{ui:SymbolIcon Highlight24}" Command="{Binding Run}" CommandParameter="MarkupHighlighter" />
                         <MenuItem Header="Eraser" Icon="{ui:SymbolIcon Eraser24}" Command="{Binding Run}" CommandParameter="MarkupEraser" />
                         <Separator />
                         <MenuItem Header="Line" Icon="{ui:SymbolIcon Line24}" Command="{Binding Run}" CommandParameter="MarkupLine" />
                         <MenuItem Header="Arrow" Icon="{ui:SymbolIcon ArrowRight24}" Command="{Binding Run}" CommandParameter="MarkupArrow" />
-                        <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon RectangleLandscape24}" Command="{Binding Run}" CommandParameter="MarkupRectangle" />
-                        <MenuItem Header="Ellipse" Icon="{ui:SymbolIcon Circle24}" Command="{Binding Run}" CommandParameter="MarkupEllipse" />
-                        <MenuItem Header="Text" Icon="{ui:SymbolIcon TextT24}" Command="{Binding Run}" CommandParameter="MarkupText" />
+                        <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon RectangleLandscapeHintCopy24}" Command="{Binding Run}" CommandParameter="MarkupRectangle" />
+                        <MenuItem Header="Ellipse" Icon="{ui:SymbolIcon Oval24}" Command="{Binding Run}" CommandParameter="MarkupEllipse" />
+                        <MenuItem Header="Text" Icon="{ui:SymbolIcon TextT24}" Command="{Binding Run}" CommandParameter="MarkupText" InputGestureText="T" ToolTip="Markup text (T)" />
                     </MenuItem>
                 </Menu>
             </Border>
@@ -239,8 +246,8 @@
                 <Border x:Name="Welcome" Background="{ui:ThemeResource ApplicationBackgroundBrush}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12" MaxWidth="420">
-                            <TextBlock Text="Open an image or project" FontSize="22" FontWeight="SemiBold" />
-                            <TextBlock Text="Drop a file here or choose a source." Margin="0,3,0,8"
+                            <TextBlock AutomationProperties.AutomationId="WelcomeHeading" Text="Open an image or project" FontSize="22" FontWeight="SemiBold" />
+                            <TextBlock AutomationProperties.AutomationId="WelcomeInstructions" Text="Drop a file here or choose a source." Margin="0,3,0,8"
                                        Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                             <WrapPanel>
                                 <WrapPanel.Resources>
@@ -249,9 +256,9 @@
                                         <Setter Property="Margin" Value="0,0,4,4" />
                                     </Style>
                                 </WrapPanel.Resources>
-                                <ui:Button Content="Open..." Icon="{ui:SymbolIcon FolderOpen24}" Appearance="Primary" Command="{Binding Run}" CommandParameter="Open" />
+                                <ui:Button AutomationProperties.AutomationId="WelcomeOpen" Content="Open..." Icon="{ui:SymbolIcon FolderOpen24}" Appearance="Primary" Command="{Binding Run}" CommandParameter="Open" />
                                 <ui:Button Content="Paste" Icon="{ui:SymbolIcon ClipboardPaste24}" Command="{Binding Run}" CommandParameter="Paste" />
-                                <ui:Button Content="Sample" Icon="{ui:SymbolIcon Image24}" Command="{Binding Run}" CommandParameter="Sample" />
+                                <ui:Button AutomationProperties.AutomationId="WelcomeSample" Content="Sample" Icon="{ui:SymbolIcon Image24}" Command="{Binding Run}" CommandParameter="Sample" />
                                 <ui:Button Content="Camera..." Icon="{ui:SymbolIcon Camera24}" Command="{Binding Run}" CommandParameter="Camera" />
                             </WrapPanel>
                             <TextBlock Text="Recent files" Margin="0,8,0,4" FontWeight="SemiBold">
@@ -268,6 +275,12 @@
                             <ItemsControl ItemsSource="{Binding Recents}" AutomationProperties.Name="Recent projects and images">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
+                                      <DockPanel LastChildFill="True">
+                                        <ui:Button DockPanel.Dock="Right" Appearance="Transparent" Padding="4,2"
+                                                   Icon="{ui:SymbolIcon Dismiss24}" ToolTip="Remove from list"
+                                                   AutomationProperties.Name="{Binding Label, StringFormat='Remove {0} from list'}"
+                                                   Command="{Binding DataContext.RemoveRecent, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                   CommandParameter="{Binding}" />
                                         <ui:Button Appearance="Transparent" HorizontalContentAlignment="Stretch" Padding="4,2" ToolTip="{Binding Path}"
                                                    Command="{Binding DataContext.OpenRecent, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                    CommandParameter="{Binding}">
@@ -289,10 +302,14 @@
                                                         </Style>
                                                     </ui:SymbolIcon.Style>
                                                 </ui:SymbolIcon>
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}" Margin="4,0,0,0"
-                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Folder}" TextTrimming="CharacterEllipsis" FontSize="11"
+                                                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                                </StackPanel>
                                             </Grid>
                                         </ui:Button>
+                                      </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

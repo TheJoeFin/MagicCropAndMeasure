@@ -56,7 +56,8 @@ internal static class ObjectEraseHelper
         string imagePath,
         StrokeCollection maskStrokes,
         double displayWidth,
-        double displayHeight)
+        double displayHeight,
+        Func<string>? allocate = null)
     {
         await EnsureReadyAsync();
 
@@ -76,7 +77,7 @@ internal static class ObjectEraseHelper
         SoftwareBitmap resultBitmap = remover.RemoveFromSoftwareBitmap(imageBitmap, maskBitmap);
 
         // Save result to a temp file via MagickImage
-        string tempPath = await Task.Run(() => SoftwareBitmapToTempFile(resultBitmap));
+        string tempPath = await Task.Run(() => SoftwareBitmapToTempFile(resultBitmap, allocate));
 
         imageBitmap.Dispose();
         maskBitmap.Dispose();
@@ -148,7 +149,7 @@ internal static class ObjectEraseHelper
         return maskBitmap;
     }
 
-    private static string SoftwareBitmapToTempFile(SoftwareBitmap bitmap)
+    private static string SoftwareBitmapToTempFile(SoftwareBitmap bitmap, Func<string>? allocate)
     {
         using SoftwareBitmap converted = SoftwareBitmap.Convert(
             bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight);
@@ -164,6 +165,6 @@ internal static class ObjectEraseHelper
         using MagickImage result = new();
         result.ReadPixels(pixels, settings);
 
-        return result.WriteToTempFile();
+        return result.WriteToTempFile(allocate: allocate);
     }
 }

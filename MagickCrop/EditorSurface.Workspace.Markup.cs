@@ -2,7 +2,6 @@ using MagickCrop.Controls;
 using MagickCrop.Workspace;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace MagickCrop;
 
@@ -12,20 +11,20 @@ public partial class EditorSurface
 
     private async Task<bool> TryRunWorkspaceMarkupActionAsync(WorkspaceAction action)
     {
-        ToggleButton? tool = action switch
+        CanvasTool tool = action switch
         {
-            WorkspaceAction.MarkupSelect or WorkspaceAction.MarkupSelectAll => MarkupSelectToggle,
-            WorkspaceAction.MarkupPen => MarkupPenToggle,
-            WorkspaceAction.MarkupHighlighter => MarkupHighlighterToggle,
-            WorkspaceAction.MarkupEraser => MarkupEraserToggle,
-            WorkspaceAction.MarkupLine => MarkupLineToggle,
-            WorkspaceAction.MarkupArrow => MarkupArrowToggle,
-            WorkspaceAction.MarkupRectangle => MarkupRectangleToggle,
-            WorkspaceAction.MarkupEllipse => MarkupEllipseToggle,
-            WorkspaceAction.MarkupText => MarkupTextToggle,
-            _ => null
+            WorkspaceAction.MarkupSelect or WorkspaceAction.MarkupSelectAll => CanvasTool.MarkupSelect,
+            WorkspaceAction.MarkupPen => CanvasTool.MarkupPen,
+            WorkspaceAction.MarkupHighlighter => CanvasTool.MarkupHighlighter,
+            WorkspaceAction.MarkupEraser => CanvasTool.MarkupEraser,
+            WorkspaceAction.MarkupLine => CanvasTool.MarkupLine,
+            WorkspaceAction.MarkupArrow => CanvasTool.MarkupArrow,
+            WorkspaceAction.MarkupRectangle => CanvasTool.MarkupRectangle,
+            WorkspaceAction.MarkupEllipse => CanvasTool.MarkupEllipse,
+            WorkspaceAction.MarkupText => CanvasTool.MarkupText,
+            _ => CanvasTool.None
         };
-        if (tool is not null)
+        if (tool != CanvasTool.None)
         {
             CommitPendingMarkupTextEdit();
             CancelWorkspaceGesture();
@@ -35,7 +34,7 @@ public partial class EditorSurface
             ShowWorkspaceOptions(OptionContext.Markup);
             HideMarkupToggle.IsChecked = false;
             SetOverlayEditing(measure: false, markup: true, construction: false);
-            tool.IsChecked = true;
+            ActivateMarkupTool(tool);
             if (action == WorkspaceAction.MarkupSelectAll)
                 ApplyMarkupGroupSelection(new(MarkupCanvas.Strokes), [.. markupShapeControls], [.. markupTextControls]);
             return true;

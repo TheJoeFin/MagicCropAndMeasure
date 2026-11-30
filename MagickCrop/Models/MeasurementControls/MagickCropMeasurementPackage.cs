@@ -1,4 +1,5 @@
-﻿using MagickCrop.Services;
+﻿using ImageMagick;
+using MagickCrop.Services;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -49,7 +50,7 @@ public class MagickCropMeasurementPackage
         }
     }
 
-    internal void WriteArchive(string packagePath, Action<string, string>? replace = null)
+    internal void WriteArchive(string packagePath, Action<string, string>? replace = null, bool encodeJpeg = false)
     {
         string image = ImagePath ?? throw new InvalidDataException("The project does not have an image.");
         AtomicFile.Write(packagePath, destination =>
@@ -59,7 +60,19 @@ public class MagickCropMeasurementPackage
                 JsonSerializer.Serialize(metadata, Metadata);
             using (var measurements = archive.CreateEntry(MeasurementsFileName).Open())
                 JsonSerializer.Serialize(measurements, Measurements);
-            archive.CreateEntryFromFile(image, ImageFileName);
+            if (!encodeJpeg)
+                archive.CreateEntryFromFile(image, ImageFileName);
+            else if (new MagickImageInfo(image).Format is MagickFormat.Jpeg or MagickFormat.Jpg or MagickFormat.Jpe)
+                archive.CreateEntryFromFile(image, ImageFileName, CompressionLevel.NoCompression);
+            else
+            {
+                using MagickImage working = new(image);
+                working.BackgroundColor = MagickColors.White;
+                working.Alpha(AlphaAction.Remove);
+                working.Quality = 95;
+                using var entry = archive.CreateEntry(ImageFileName, CompressionLevel.NoCompression).Open();
+                working.Write(entry, MagickFormat.Jpeg);
+            }
         }, replace);
     }
 

@@ -23,12 +23,14 @@
 
         <!--  Format Selection  -->
         <TextBlock
+            x:Name="FormatLabel"
             Grid.Row="0"
             Margin="0,0,0,5"
             FontWeight="SemiBold"
             Text="Save Format" />
         <ComboBox
             x:Name="FormatComboBox"
+            AutomationProperties.LabeledBy="{Binding ElementName=FormatLabel}"
             Grid.Row="1"
             Margin="0,0,0,15"
             HorizontalAlignment="Stretch"
@@ -109,6 +111,7 @@
                 Text="Width:" />
             <wpfui:NumberBox
                 x:Name="WidthBox"
+                AutomationProperties.Name="Export width"
                 Grid.Row="1"
                 Grid.Column="1"
                 Margin="0,0,10,0"
@@ -126,6 +129,7 @@
                 Text="Height:" />
             <wpfui:NumberBox
                 x:Name="HeightBox"
+                AutomationProperties.Name="Export height"
                 Grid.Row="1"
                 Grid.Column="3"
                 IsEnabled="False"

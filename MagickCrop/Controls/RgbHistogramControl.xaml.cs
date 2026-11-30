@@ -55,6 +55,9 @@ public partial class RgbHistogramControl : UserControl
     {
         HistogramGroup.Content = null;
         Content = HistogramPlot;
+        HistogramPlot.SetResourceReference(Border.BackgroundProperty, "ControlFillColorSecondaryBrush");
+        NoImageText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        ThresholdIndicator.SetResourceReference(Shape.FillProperty, "TextFillColorPrimaryBrush");
     }
 
     private static void OnImagePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
