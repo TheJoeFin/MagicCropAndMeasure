@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using MagickCrop.Helpers;
 
 namespace MagickCrop.Tests.Helpers;
@@ -110,5 +111,30 @@ public class GeometryMathHelperTests
 
         Assert.AreEqual(5, control.X, 1e-9);
         Assert.AreEqual(0, control.Y, 1e-9);
+    }
+
+    [TestMethod]
+    public void BuildUnWarpPathGeometry_EachEdgeEndsOnItsCornerAndPassesThroughItsHandle()
+    {
+        Point[] corners = [new(12, 9), new(141, 22), new(150, 118), new(5, 104)];
+        Point[] handles = [new(70, 41), new(160, 66), new(80, 96), new(-8, 55)];
+
+        PathFigure figure = GeometryMathHelper.BuildUnWarpPathGeometry(
+            corners[0], corners[1], corners[3], corners[2],
+            handles[0], handles[1], handles[2], handles[3]).Figures.Single();
+
+        Assert.IsTrue(figure.IsClosed);
+        Assert.IsFalse(figure.IsFilled);
+        Assert.AreEqual(corners[0], figure.StartPoint);
+        Point start = figure.StartPoint;
+        for (int i = 0; i < 4; i++)
+        {
+            var edge = (QuadraticBezierSegment)figure.Segments[i];
+            Point halfway = (Point)((0.25 * (Vector)start) + (0.5 * (Vector)edge.Point1) + (0.25 * (Vector)edge.Point2));
+            Assert.AreEqual(corners[(i + 1) % 4], edge.Point2, $"Edge {i} end.");
+            Assert.AreEqual(handles[i].X, halfway.X, 1e-9, $"Edge {i} X.");
+            Assert.AreEqual(handles[i].Y, halfway.Y, 1e-9, $"Edge {i} Y.");
+            start = edge.Point2;
+        }
     }
 }
