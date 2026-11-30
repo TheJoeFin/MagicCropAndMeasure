@@ -33,7 +33,7 @@ Record the checkpoint ID, build or commit, fixture and environment, commands or 
 
 ## First end-to-end demo
 
-Run this as [V2-04-T1](04-workspace.md#test-to-know), before porting the remaining tools. Open a photo and an existing `.mcm` side by side. Add a calibrated distance measurement to one, float Tool Options, and switch tabs and back. Undo and redo the measurement in its own tab; the other tab should not change. Save that project and reopen it to check the measurement and units. Restart and verify that the pane layout is restored without reopening stale document entries.
+Run this as [V2-04-T1](04-workspace.md#test-to-know) using the [desktop test plan](review-fixes-test-plan.md). Open a photo and an existing `.mcm` in separate tabs. Add a calibrated distance measurement to one, float Measurements, and switch tabs and back. Undo and redo the measurement in its own tab; the other tab should not change. Save that project and reopen it to check the measurement and units. Restart and verify that the pane layout is restored without reopening stale document entries.
 
 ## Release scope
 

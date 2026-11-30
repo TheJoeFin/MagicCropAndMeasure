@@ -33,46 +33,48 @@ dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=AR
 
 ## Checklist
 
+The user approved implementing all fixes before desktop sign-off. The [desktop test plan](review-fixes-test-plan.md) collects the remaining checks. An open item with implementation evidence below still needs the listed desktop result or measurement.
+
 Labels: **v2 regression** = introduced by the v2 workspace. **pre-existing** = also on `main`. **unverified** = a plausible risk that has not been reproduced. **opportunity** = an improvement, not a defect.
 
 ### P0 - Blocks keeping v2 as the default
 
 - [x] **V2-R01 - Stop format errors from crashing the app.** v2 regression, confirmed by probe.
-- [ ] **V2-R02 - Treat untouched file-backed images as clean.** v2 regression, confirmed by probe.
+- [x] **V2-R02 - Treat untouched file-backed images as clean.** v2 regression, confirmed by probe.
 - [ ] **V2-R03 - Give recovery files a lifecycle: ownership, cleanup, and a restore prompt.** v2 regression, from code.
 - [ ] **V2-R04 - Don't let background recovery writes block Save or Close.** v2 regression, from code.
 - [ ] **V2-R-T1 - Checkpoint: P0 verified on the desktop.**
 
 ### P1 - Performance and resource lifetime
 
-- [ ] **V2-R05 - Reuse the decoded image when undo/redo doesn't change it.** v2 regression, from code.
+- [x] **V2-R05 - Reuse the decoded image when undo/redo doesn't change it.** v2 regression, from code.
 - [ ] **V2-R06 - Cut the cost of capturing a commit on every input.** v2 regression, from code.
-- [ ] **V2-R07 - Bound history and release scratch images.** v2 regression plus pre-existing temp leak, from code.
+- [x] **V2-R07 - Bound history and release scratch images.** v2 regression plus pre-existing temp leak, from code.
 - [ ] **V2-R08 - Cache annotated export renders in the Save Options dialog.** v2 regression plus pre-existing, from code.
 - [ ] **V2-R09 - Cut per-tab overhead and measure tab memory.** v2 regression, from code.
 - [ ] **V2-R-T2 - Checkpoint: resource and timing comparison.**
 
 ### P2 - UX
 
-- [ ] **V2-R10 - Send Explorer/Share opens to the running workspace and open every argument.** Opportunity. Changes a recorded decision, so get user sign-off first.
+- [ ] **V2-R10 - Send Explorer/Share opens to the running workspace and open every argument.** Approved and implemented; desktop activation pending.
 - [ ] **V2-R11 - Add keyboard shortcuts.** Opportunity, plus one v2 bug (Ctrl+Shift+Z undoes).
-- [ ] **V2-R12 - Give tool rail icons distinct glyphs and make common tools one click.** Opportunity.
-- [ ] **V2-R13 - Show tool instructions inline.** Opportunity.
+- [x] **V2-R12 - Give tool rail icons distinct glyphs and make common tools one click.** Opportunity.
+- [x] **V2-R13 - Show tool instructions inline.** Opportunity.
 - [ ] **V2-R14 - Rework recents.** v2 regression in labels and thumbnails, plus opportunity.
-- [ ] **V2-R15 - Show failures prominently.** Opportunity.
-- [ ] **V2-R16 - Make Close All close the tabs the user approved.** v2 behavior, from code.
-- [ ] **V2-R17 - Show open progress while another tab is active.** v2 regression, from code.
+- [x] **V2-R15 - Show failures prominently.** Opportunity.
+- [x] **V2-R16 - Make Close All close the tabs the user approved.** v2 behavior, from code.
+- [x] **V2-R17 - Show open progress while another tab is active.** v2 regression, from code.
 
 ### P3 - Architecture and cleanup
 
-- [ ] **V2-R18 - Make the active tool explicit editor state.** v2 debt. Finishes the intent of V2-02C and V2-03B.
-- [ ] **V2-R19 - Remove the docking spike from the test build.** v2 debt.
-- [ ] **V2-R20 - Refresh CLAUDE.md and clear the warning nits.** Cleanup.
+- [x] **V2-R18 - Make the active tool explicit editor state.** v2 debt. Legacy sidebar removal remains V2-05E.
+- [x] **V2-R19 - Remove the docking spike from the test build.** v2 debt.
+- [x] **V2-R20 - Refresh CLAUDE.md and clear the warning nits.** Cleanup.
 - [ ] **V2-R-T3 - Checkpoint: rerun the V2-04-T2 parity comparison.**
 
 ### P4 - Needs a decision, or not yet verified
 
-- [ ] **V2-R21 - Stop generation loss and alpha loss in the working image.** Pre-existing. Needs a decision.
+- [x] **V2-R21 - Stop generation loss and alpha loss in the working image.** Lossless workspace images, JPEG archives.
 - [ ] **V2-R22 - Do a light-theme and high-contrast pass.** Unverified.
 
 ---
@@ -312,7 +314,7 @@ Also add a layout case with no document pane: a valid envelope whose `LayoutRoot
 
 ### V2-R-T1 - Checkpoint: P0 verified on the desktop
 
-After V2-R01 through V2-R04, stop and run:
+After V2-R01 through V2-R04, run:
 
 1. The full test suite, including the new tests.
 2. The [first end-to-end demo](README.md#first-end-to-end-demo), which is V2-04-T1.
@@ -324,7 +326,7 @@ After V2-R01 through V2-R04, stop and run:
    - Restore the document and save it. The recovery entry disappears.
    - In a large image (20 MP or more), drag a measurement and press Ctrl+S immediately. The save succeeds.
 
-If the checks need a manual Windows run, hand off the exact steps and wait for results. Record each result in the Progress log. P1 work can go ahead meanwhile. P2 shell changes stay blocked until this checkpoint passes.
+The user approved completing implementation before this desktop gate. Follow [cases 1.1–1.7](review-fixes-test-plan.md#1-data-safety-and-recovery-v2-r-t1-and-v2-04-t1) and record results before desktop sign-off.
 
 ---
 
@@ -466,7 +468,7 @@ Start these after V2-R-T1 passes. Several of them share `Workspace/WorkspaceShel
 
 ### V2-R10 - Send Explorer/Share opens to the running workspace and open every argument
 
-**Label:** opportunity. This **changes a recorded decision.** The [03 handoff](03-document-lifetime.md#exit-gate) says "Explorer and Share use the process's selected shell, without forwarding to a running instance." Get the user's sign-off before implementing, and update that handoff when you do.
+**Label:** opportunity. This changes the earlier activation decision. The user approved forwarding within the workspace; the [03 handoff](03-document-lifetime.md#exit-gate) records the replacement policy.
 
 **Evidence:** `App.OnStartup` opens only the first argument that exists (`App.xaml.cs:33`, `e.Args.FirstOrDefault(File.Exists)`). Every Explorer or Share activation starts a new process and window. Tabs exist, but the most common entry point never uses them.
 
@@ -795,7 +797,40 @@ After the P2 and P3 tasks, repeat [V2-04-T2](04-workspace.md#test-to-know) again
 
 Add a row for each task or checkpoint. List the commands run and their results, the fixtures, and the environment (OS build, architecture, display scale for UI checks). Say what was **not** exercised.
 
+**Review-fix batch verification (2026-11-29):** Windows 11 build 26300, ARM64 host, .NET SDK 10.0.404. Native ARM64 Release: **94/94**. x64 Release build: zero errors; **94/94** on the x64 test host under emulation. V1 fixtures and synthetic temporary inputs were used. No interactive app launch, display-scale measurement, packaged activation, or desktop timings/screenshots were performed.
+
+```powershell
+dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=ARM64 --no-restore --nologo
+dotnet build .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=x64 --no-restore --nologo
+$env:DOTNET_ROOT_X64 = 'C:\Program Files\dotnet\x64'
+dotnet vstest .\MagickCrop.Tests\bin\x64\Release\net10.0-windows10.0.20348.0\MagickCrop.Tests.dll /Platform:x64
+```
+
 | Date | ID | Commit | Evidence and decisions | Next unblocked |
 |---|---|---|---|---|
 | 2026-11-28 | Review | `eb662fe` | Review written. Baseline: 64/64 tests pass (Windows 11 ARM64 26300, .NET SDK 10, `-c Release -p:Platform=ARM64`). Probes confirmed V2-R01 (three escape paths) and V2-R02 (untouched PNG is dirty); the probe file was then deleted. The other findings come from reading the code. | V2-R01 |
 | 2026-11-28 | V2-R01 | `9af1126`, `48dbfef` | **Changes:** `IsFileFailure` now also catches `InvalidDataException` and `NotSupportedException`. `RestoreLayout` catches every non-critical exception (critical = OOM, stack overflow, access violation, SEH, insufficient stack, including when wrapped) and still sets `layoutCanAutosave = false`. `ReadProjectName` became `TryReadProjectName`; `GetRecents` skips recovery files that are not zips, have no `image.jpg`, or have unreadable metadata, and leaves them on disk. `HandleShareAsync` also catches `InvalidDataException`, `ArgumentException`, and `JsonException`. `OpenAsync` registers the tab last and unsubscribes on failure, so a failed load leaves no `tabs` entry or handlers (step 6). New `Helpers/UnhandledExceptionPolicy` plus `App` handlers for `DispatcherUnhandledException`, `TaskScheduler.UnobservedTaskException`, and `AppDomain.UnhandledException`, logging to `%LOCALAPPDATA%\MagickCrop\Logs\unhandled-yyyyMMdd.log` and `Trace`. **Decision (last-resort handler):** set `e.Handled = true` only when the workspace shell is in use, a window is visible (otherwise a startup failure would leave an invisible process), the exception is not critical, and there have been no more than 3 failures in 10 seconds (a render-loop storm ends the process). One system `MessageBox` at a time is shown through `BeginInvoke`. It lives in `App`, outside the workspace code paths that V2-R15 covers, because the failure may have broken the shell's dialog host. The unobserved-task and AppDomain handlers only log; they run off the UI thread. **Decision (legacy):** the legacy shell logs, then crashes as it does today. **Commands:** `dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=ARM64`: 72/72 pass (64 existing + 8 new: `CorruptProjectOpenReportsFailureWithoutThrowing`, which covers a non-zip file, a zip with only `metadata.json`, and an existing tab staying active; `UnsupportedLayoutVersionFallsBackWithoutThrowingOrOverwriting`; `LayoutWithoutADocumentAreaFallsBackToLivePanes`; `CorruptRecoveryFileIsSkippedInRecents` in `WorkspaceStorageTests`; and 4 `UnhandledExceptionPolicyTests`). Reran with `--no-restore` on 2026-11-29: 72/72 pass. With the shell, storage, and package fixes stashed, the 4 regression tests fail with the probes' escapes (`Central Directory corrupt.`, `layout version is not supported`, `no document area`), so they catch the regression. Baseline before the change: 64/64 at `ddb5a3d`. Windows 11 ARM64 26300, .NET SDK 10. **Not exercised:** the `App` handlers themselves (registration, dialog, `Handled`); only the policy and log writer are unit-tested. A real launch with a bad layout or recovery file is covered only by component tests of `RestoreLayout` and `GetRecents`, not `FirstLoad`; the launch check stays in V2-R-T1. The failure message is still the status text; the InfoBar is V2-R15. x64 not run. | V2-R02 |
+| 2026-11-29 | V2-R02 | _uncommitted_ | **Decision:** File-backed photos start clean from the editor's initial projection, without setting `SavedRevision` or `ExplicitSavePath`. Temporary imports and recovery opens stay dirty. Undo can return to the clean photo until the first explicit save replaces the clean checkpoint. **Tests:** `FileBackedPhotoStaysCleanThroughLayoutAndUndo` failed on the initial dirty flag before the fix. After the fix, `dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=ARM64 --no-restore --filter 'FullyQualifiedName~WorkspaceShellTests\|FullyQualifiedName~EditorDocumentSessionTests' --nologo -v:q` passed 29/29 on Windows 11 ARM64 26300, .NET SDK 10. Covers mounting and fitting `calibration-source.png`, no-op flush, closing without a prompt or recovery write, a distance edit and Undo, temporary and recovered inputs, and the first explicit save. **Not exercised:** x64 and a real desktop launch; V2-R-T1 still covers the desktop flow. | V2-R03 |
+| 2026-11-29 | V2-R03 | _uncommitted_ | Owner locks isolate active recovery. Tests cover live vs. orphaned files, malformed flat recovery, successful save/discard cleanup, failed save and cancel retention, and legacy preservation. Startup Restore All/Choose/Discard/Not now awaits a real crash/restart check. | V2-R-T1 |
+| 2026-11-29 | V2-R04 | _uncommitted_ | Injected slow recovery tests verify Save and Close wait without disabling the commands. Workspace image ZIP entries are stored; v1 fixture round-trips pass. Opening a new archive in the actual v1 build remains pending. | V2-R-T1 |
+| 2026-11-29 | V2-R-T1 | _pending_ | [Data safety and recovery](review-fixes-test-plan.md#1-data-safety-and-recovery-v2-r-t1-and-v2-04-t1) awaits desktop results. | Desktop sign-off |
+| 2026-11-29 | V2-R05 | _uncommitted_ | `PilotKeepsDistanceHistoryInItsOwnTabAndRestoresOnlyPanes` checks bitmap identity on measurement Undo/Redo; transform history still swaps the image. Image-changing history still decodes synchronously. | V2-R-T2 |
+| 2026-11-29 | V2-R06 | _uncommitted_ | Commits reuse the serialized projection and skip modifier/navigation and non-edit input where distinguishable. Existing measurement, transform and markup history tests pass. Heavy-project timing is pending. | V2-R-T2 |
+| 2026-11-29 | V2-R07 | _uncommitted_ | Approved 100-step cap. Tests cover abandoned branches, pending snapshot pins, retained original for package and temporary imports, and stale scratch sweep excluding locked/recent folders. Desktop close-cycle counters pending. | V2-R-T2 |
+| 2026-11-29 | V2-R08 | _uncommitted_ | Export tests check all four layer combinations and one PNG encoding per repeated layer pair. Large-image estimate timing is pending. | V2-R-T2 |
+| 2026-11-29 | V2-R09 | _uncommitted_ | Object Erase capability cached once per process. Keep inactive images resident for now; record 1/5/10-tab private bytes and working set before deciding on eviction or release budgets. | V2-R-T2, V2-05B |
+| 2026-11-29 | V2-R-T2 | _pending_ | [Resource and timing comparison](review-fixes-test-plan.md#2-resource-and-timing-comparison-v2-r-t2) against `eb662fe` awaits desktop results. | Resource budgets |
+| 2026-11-29 | V2-R10 | _uncommitted_ | Approved same-user/session forwarding in workspace mode; legacy stays separate. All existing paths, file deduplication, temporary bitmap import, opt-out and a pipe acknowledgment are tested. Explorer, foreground activation and packaged Photos Share await V2-05C. | V2-05C |
+| 2026-11-29 | V2-R11 | _uncommitted_ | Shortcut mapping tests cover Shift variants, number-row/numpad zoom, and focus/menu guards. Real keyboard focus and Windows input await the desktop pass. | V2-R-T3 |
+| 2026-11-29 | V2-R12 | _uncommitted_ | Mounted rail test checks distinct leaf glyphs, active-tab indication, last-used action, and primary-button command binding. Pointer/keyboard use of the split controls remains in the desktop pass. | V2-R-T3 |
+| 2026-11-29 | V2-R13 | _uncommitted_ | Inline hints and automation help, with calibration instructions in the dialog. Mounted 460-DIP compact options test passes; visual trimming awaits the desktop pass. | V2-R-T3 |
+| 2026-11-29 | V2-R14 | _uncommitted_ | Off-thread recent file loading, normalized deduplication, filename/folder labels, frozen thumbnails, and removal without touching the file or legacy index are tested. Thumbnail appearance awaits the desktop pass. | V2-R-T3 |
+| 2026-11-29 | V2-R15 | _uncommitted_ | The corrupt-project test checks a dismissible Error InfoBar. Workspace validation and editor notices route to the shell; legacy dialogs and the app's last-resort failure route are retained. | V2-R-T3 |
+| 2026-11-29 | V2-R16 | _uncommitted_ | Approved: Close All removes approved tabs as it goes; Cancel during app exit leaves all open. Three-dirty-tab tests cover both choices with Discard then Cancel. | V2-R-T3 |
+| 2026-11-29 | V2-R17 | _uncommitted_ | Tests check the named, indeterminate open progress with an existing active tab and its removal after completion. | V2-R-T3 |
+| 2026-11-29 | V2-R18 | _uncommitted_ | Transform geometry, picker/region and markup state is editor-owned; legacy controls adapt to the same entry points. Tests exercise rail modes and Escape. Legacy sidebar stays until V2-05E. | V2-R-T3 |
+| 2026-11-29 | V2-R19 | _uncommitted_ | User approved deleting the spike. The production-only test graph passes; production tests cover docking order, async close, pane restore and malformed/version fallback. | V2-R-T3 |
+| 2026-11-29 | V2-R20 | _uncommitted_ | Architecture and test commands refreshed; neither platform build reported CS0067, CS8602 or MVVMTK0045. Unrelated existing warnings remain. | V2-R-T3 |
+| 2026-11-29 | V2-R-T3 | _pending_ | [Workflow parity and workspace UX](review-fixes-test-plan.md#3-workflow-parity-and-workspace-ux-v2-r-t3-and-v2-04-t2) awaits desktop results. | V2-04-T2 |
+| 2026-11-29 | V2-R21 | _uncommitted_ | Approved lossless session images, JPEG archives. Tests compare alpha and decoded pixels through four rotations and Reset, verify the JPEG signature, and exercise v1 round-trips. Legacy archive writing is unchanged. | V2-R-T3 |
+| 2026-11-29 | V2-R22 | _uncommitted_ | Workspace theme applied before first Show; docked Navigator and Histogram chrome uses theme resources. Legacy startup remains Dark. Screenshots, contrast and startup flash checks are pending. | V2-05B |
