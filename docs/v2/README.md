@@ -18,6 +18,8 @@ The goal is to make the canvas the center of the app: find a command in the ribb
 
 Read the [workspace design and architecture](workspace-design.md) before implementing a milestone. It defines what each surface owns, which state belongs to a document, and which contracts must survive the refresh.
 
+The [whole-app coverage plan](coverage.md) tracks automated evidence and remaining workflow, platform, and release checks.
+
 ## How to resume in a new session
 
 1. Pick one unchecked task whose prerequisites are met. Refer to it by ID, for example: `Implement V2-00A from docs\v2\00-baseline.md only.` Tasks are ordered within a milestone unless the document says otherwise. Do not start implementation from this roadmap alone.

@@ -12,6 +12,8 @@ when something fails. They complement `MagickCrop.Tests` and the
 Use an unlocked Windows desktop with PowerShell 7, the .NET 10 SDK, and `winapp` on `PATH`
 (`winapp ui --cli-schema` must report schema `1.0`, tested with WinApp CLI `0.8.0`). Keep the
 desktop idle while the suite runs. Do not run it in a headless or Session 0 CI runner.
+Use a disposable desktop, not your own: see the [interactive runner](../docs/v2/interactive-runner.md)
+for Windows Sandbox and dedicated-runner setups.
 
 ```powershell
 pwsh -NoProfile -File .\UiTests\Run-UiTests.ps1 -List
