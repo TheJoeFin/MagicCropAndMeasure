@@ -3,11 +3,13 @@ using AvalonDock.Core.Serialization;
 using AvalonDock.Layout;
 using AvalonDock.Serializer.Xml;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Threading;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -20,6 +22,9 @@ internal sealed class WorkspaceDockHost
     private readonly DockingManager dock;
     private readonly ObservableCollection<WorkspaceTab> tabs = [];
     private readonly Dictionary<string, WorkspacePane> panes;
+    private readonly HashSet<LayoutAnchorablePane> fittedPanes = [];
+    private LayoutRoot? watchedLayout;
+    private bool fitPending;
     private bool replacingLayout;
 
     internal WorkspaceDockHost(DockingManager dock, IEnumerable<WorkspacePane> registry)
@@ -29,7 +34,9 @@ internal sealed class WorkspaceDockHost
         Tabs = new(tabs);
         Panes = panes.Values.ToArray();
         dock.LayoutUpdateStrategy = new Placement();
+        dock.LayoutChanged += (_, _) => WatchLayout();
         dock.Layout = DefaultLayout();
+        WatchLayout();
         dock.SetBinding(DockingManager.DocumentsSourceProperty, new Binding { Source = Tabs });
         dock.SetBinding(DockingManager.AnchorablesSourceProperty, new Binding { Source = Panes });
         dock.ActiveContentChanged += (_, _) =>
@@ -237,6 +244,70 @@ internal sealed class WorkspaceDockHost
         }
     }
 
+    // AvalonDock resets every pane in a vertical group to a star height whenever it rebuilds the
+    // group's rows, so fixed-size panes would share space by fraction. A pane whose content has a
+    // natural height is held at Auto instead and the remaining star panes absorb resizing. The
+    // reset runs inside a guard that makes the grid ignore DockHeight changes, so restoring Auto
+    // from PropertyChanged lands before the rows are built; outside the guard the grid copies the
+    // value to its live row, which also undoes splitter drags against a fitted pane.
+    private void WatchLayout()
+    {
+        if (watchedLayout != dock.Layout)
+        {
+            if (watchedLayout is not null)
+                watchedLayout.Updated -= OnLayoutUpdated;
+            foreach (var pane in fittedPanes)
+                pane.PropertyChanged -= KeepFitHeight;
+            fittedPanes.Clear();
+            watchedLayout = dock.Layout;
+            if (watchedLayout is not null)
+                watchedLayout.Updated += OnLayoutUpdated;
+        }
+        FitPanes();
+    }
+
+    // Updated fires per reparented element, mid-drag included, so evaluate once the move settles.
+    private void OnLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (fitPending)
+            return;
+        fitPending = true;
+        dock.Dispatcher.BeginInvoke(() =>
+        {
+            fitPending = false;
+            FitPanes();
+        }, DispatcherPriority.Send);
+    }
+
+    private void FitPanes()
+    {
+        var fit = watchedLayout?.Descendents().OfType<LayoutAnchorablePane>().Where(FitsContent).ToHashSet() ?? [];
+        foreach (var pane in fittedPanes.Where(pane => !fit.Contains(pane)).ToArray())
+        {
+            pane.PropertyChanged -= KeepFitHeight;
+            fittedPanes.Remove(pane);
+            if (pane.DockHeight.IsAuto)
+                pane.DockHeight = new GridLength(1, GridUnitType.Star);
+        }
+        foreach (var pane in fit)
+        {
+            if (fittedPanes.Add(pane))
+                pane.PropertyChanged += KeepFitHeight;
+            pane.DockHeight = GridLength.Auto;
+        }
+    }
+
+    private static bool FitsContent(LayoutAnchorablePane pane) =>
+        pane.Parent is ILayoutOrientableGroup { Orientation: Orientation.Vertical } &&
+        pane.Children.Count > 0 &&
+        pane.Children.All(item => item.Content is WorkspacePane { FitsContent: true });
+
+    private static void KeepFitHeight(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LayoutAnchorablePane.DockHeight) && sender is LayoutAnchorablePane { DockHeight.IsAuto: false } pane)
+            pane.DockHeight = GridLength.Auto;
+    }
+
     private LayoutDocument FindDocument(WorkspaceTab tab) =>
         dock.Layout.Descendents().OfType<LayoutDocument>().Single(item => item.Content == tab);
 
@@ -268,6 +339,9 @@ internal sealed class WorkspaceDockHost
                 return false;
 
             SetPane(item, pane);
+            // Showing a hidden pane passes where it was; let AvalonDock put it back there.
+            if (item.IsHidden && destination is ILayoutGroup { Root: var root } && root == layout)
+                return false;
             var target = layout.RootPanel.Descendents().OfType<LayoutAnchorablePane>().FirstOrDefault(group => group.Name == RightPane);
             if (target is null)
             {

@@ -26,14 +26,22 @@ namespace MagickCrop.Workspace;
 public partial class WorkspaceShell : FluentWindow
 {
     private const string OpenFilter = "Images and projects|*.mcm;*.png;*.jpg;*.jpeg;*.heic;*.heif;*.bmp;*.gif;*.tif;*.tiff;*.webp|All files|*.*";
+    // Rail groups unfold into one-click tiles in this order while there is room for them.
+    private static readonly string[] RailGroupPriority =
+        ["TransformToolsRail", "ShapesRail", "MarkupToolsRail", "PickersRail", "ConstructionToolsRail"];
+    // A group unfolds only with this much to spare, so a taller options strip does not fold the tool just picked.
+    private const double RailUnfoldSlack = 20;
+    private readonly List<RailGroup> railGroups = [];
+    private readonly Dictionary<FrameworkElement, RailGroup> railItemGroups = [];
+    private readonly HashSet<RailGroup> unfoldedRailGroups = [];
     private readonly WorkspaceDocuments documents = new();
     private readonly WorkspaceStorage storage;
     private readonly AppSettingsService appSettings;
     private readonly Dictionary<EditorDocumentSession, WorkspaceTab> tabs = [];
     private readonly WorkspaceDockHost dockHost;
     private readonly WorkspacePane measurements = new("measurements", "Measure");
-    private readonly WorkspacePane navigator = new("navigator", "Navigator");
-    private readonly WorkspacePane histogram = new("histogram", "Histogram");
+    private readonly WorkspacePane navigator = new("navigator", "Navigator", fitsContent: true);
+    private readonly WorkspacePane histogram = new("histogram", "Histogram", fitsContent: true);
     private readonly DispatcherTimer recoveryTimer;
     private readonly HashSet<Window> inputHosts = [];
     private WorkspaceTab? activeTab;
@@ -57,6 +65,7 @@ public partial class WorkspaceShell : FluentWindow
         RemoveRecent = new(RemoveRecentAsync);
         InitializeComponent();
         DataContext = this;
+        BuildRailTiles();
         EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
         AddInputHost(this);
 
@@ -572,6 +581,117 @@ public partial class WorkspaceShell : FluentWindow
         AppIcon drawn => new AppIcon { Kind = drawn.Kind, FontSize = 18 },
         _ => null
     };
+
+    private sealed record RailGroup(MenuItem Flyout, MenuItem[] Tiles, Separator Before, Separator After);
+
+    // Each flyout gets a one-click tile per choice, shown in its place when the rail is tall enough.
+    private void BuildRailTiles()
+    {
+        var tileStyle = (Style)FindResource("WorkspaceRailItem");
+        var separatorStyle = (Style)FindResource("WorkspaceRailSeparator");
+        var groups = new List<RailGroup>();
+        foreach (var flyout in ToolRail.Items.OfType<MenuItem>().Where(item => item.HasItems).ToArray())
+        {
+            var group = new RailGroup(flyout,
+                flyout.Items.OfType<MenuItem>().Select(choice => CreateRailTile(choice, tileStyle)).ToArray(),
+                new Separator { Style = separatorStyle }, new Separator { Style = separatorStyle });
+            FrameworkElement[] members = [flyout, group.Before, .. group.Tiles, group.After];
+            int index = ToolRail.Items.IndexOf(flyout);
+            foreach (var item in members[1..])
+                ToolRail.Items.Insert(++index, item);
+            foreach (var item in members)
+                railItemGroups.Add(item, group);
+            groups.Add(group);
+        }
+        railGroups.AddRange(groups.OrderBy(Rank));
+        ShowRailGroups(new HashSet<RailGroup>());
+
+        static int Rank(RailGroup group)
+        {
+            int rank = Array.IndexOf(RailGroupPriority, AutomationProperties.GetAutomationId(group.Flyout));
+            return rank < 0 ? int.MaxValue : rank;
+        }
+    }
+
+    private MenuItem CreateRailTile(MenuItem choice, Style style)
+    {
+        string action = (string)choice.CommandParameter;
+        string label = EditorSurface.ToolLabel(Enum.Parse<WorkspaceAction>(action)) ?? (string)choice.Header;
+        string name = string.IsNullOrEmpty(choice.InputGestureText) ? label : $"{label} ({choice.InputGestureText})";
+        var tile = new MenuItem
+        {
+            Style = style,
+            Header = label,
+            Icon = CreateRailIcon(choice.Icon),
+            IsCheckable = true,
+            Command = Run,
+            CommandParameter = action,
+            InputGestureText = choice.InputGestureText,
+            ToolTip = name
+        };
+        AutomationProperties.SetName(tile, name);
+        AutomationProperties.SetAutomationId(tile, $"{action}RailTile");
+        return tile;
+    }
+
+    private void ToolRailHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged)
+            FitToolRail();
+    }
+
+    // The rail's height comes from the window, not its items, so changing them cannot loop back here.
+    private void FitToolRail()
+    {
+        double room = ToolRailHost.ActualHeight - ToolRailHost.Padding.Top - ToolRailHost.Padding.Bottom;
+        var unfolded = new HashSet<RailGroup>(unfoldedRailGroups);
+        foreach (var group in Enumerable.Reverse(railGroups))
+            if (RailHeight(unfolded) > room)
+                unfolded.Remove(group);
+        foreach (var group in railGroups)
+            if (!unfolded.Contains(group) && RailHeight(new HashSet<RailGroup>(unfolded) { group }) + RailUnfoldSlack <= room)
+                unfolded.Add(group);
+        if (!unfolded.SetEquals(unfoldedRailGroups))
+            ShowRailGroups(unfolded);
+    }
+
+    private void ShowRailGroups(IReadOnlySet<RailGroup> unfolded)
+    {
+        unfoldedRailGroups.Clear();
+        unfoldedRailGroups.UnionWith(unfolded);
+        foreach (var group in unfolded)
+            group.Flyout.IsSubmenuOpen = false;
+        var shown = ShownRailItems(unfolded).ToHashSet();
+        foreach (FrameworkElement item in ToolRail.Items)
+            item.Visibility = shown.Contains(item) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Rail items take fixed heights from WorkspaceRailItem and WorkspaceRailSeparator.
+    private double RailHeight(IReadOnlySet<RailGroup> unfolded) =>
+        ShownRailItems(unfolded).Sum(item => item.Height + item.Margin.Top + item.Margin.Bottom);
+
+    // A separator shows only between two shown tools, so adjacent groups share one.
+    private IEnumerable<FrameworkElement> ShownRailItems(IReadOnlySet<RailGroup> unfolded)
+    {
+        Separator? pending = null;
+        bool started = false;
+        foreach (FrameworkElement item in ToolRail.Items)
+        {
+            if (railItemGroups.TryGetValue(item, out var group) && (item == group.Flyout) == unfolded.Contains(group))
+                continue;
+            if (item is Separator separator)
+            {
+                if (started)
+                    pending ??= separator;
+                continue;
+            }
+            if (pending is not null)
+                yield return pending;
+            pending = null;
+            started = true;
+            yield return item;
+        }
+    }
 
     private void SaveLayout(bool explicitCommand)
     {

@@ -76,6 +76,22 @@
         <Setter Property="IsCheckable" Value="True" />
     </Style>
 
+    <!-- Rail items have fixed heights so the shell can work out which groups fit expanded. -->
+    <Style x:Key="WorkspaceRailSeparator" TargetType="Separator">
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="0,4" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Background="{ui:ThemeResource ControlStrokeColorDefaultBrush}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="WorkspaceRailItem" TargetType="MenuItem">
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="32" />

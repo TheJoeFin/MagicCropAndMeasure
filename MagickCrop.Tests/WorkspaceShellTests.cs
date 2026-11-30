@@ -187,8 +187,10 @@ public sealed class WorkspaceShellTests
                 var primary = (Wpf.Ui.Controls.Button)shapes.Template.FindName("PrimaryTool", shapes);
                 Assert.AreSame(shell.Run, primary.Command);
                 Assert.AreEqual("Angle", primary.CommandParameter);
+                // A tool's flyout choice and its one-click tile share a glyph that no other tool uses.
                 var toolIcons = Leaves(shell.ToolRail.Items.OfType<MenuItem>())
-                    .Select(item => IconIdentity(item.Icon)).ToArray();
+                    .GroupBy(item => item.CommandParameter)
+                    .Select(tool => tool.Select(item => IconIdentity(item.Icon)).Distinct().Single()).ToArray();
                 Assert.HasCount(toolIcons.Length, toolIcons.Distinct());
 
                 // The rail copies the active choice's icon, whether it is a filled glyph or a drawn one.
@@ -263,6 +265,103 @@ public sealed class WorkspaceShellTests
 
             static IEnumerable<MenuItem> Leaves(IEnumerable<MenuItem> items) =>
                 items.SelectMany(item => item.HasItems ? Leaves(item.Items.OfType<MenuItem>()) : [item]);
+        });
+    }
+
+    [TestMethod]
+    public void ToolRailUnfoldsGroupsIntoOneClickToolsWhenItHasRoom()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-RailRoom-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var root = WpfTestDispatcher.DetachShellRoot(shell);
+            const double titleBar = 32; // The detached root has no title bar, so heights below are window heights.
+            root.Width = 800;
+            root.Height = 1500 - titleBar;
+            using var source = new HwndSource(new HwndSourceParameters("Tool rail room", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                source.RootVisual = root;
+                Assert.IsTrue(await shell.OpenAsync(fixture));
+                await LayoutAsync();
+
+                var flyouts = shell.ToolRail.Items.OfType<MenuItem>().Where(item => item.HasItems).ToArray();
+                Assert.IsTrue(flyouts.All(flyout => !flyout.IsVisible), "Every group should unfold in a tall window.");
+                var tiles = Shown().OfType<MenuItem>().ToArray();
+                CollectionAssert.AreEquivalent(
+                    flyouts.SelectMany(flyout => flyout.Items.OfType<MenuItem>()).Select(choice => choice.CommandParameter)
+                        .Append("Pan").Append("Distance").ToArray(),
+                    tiles.Select(tile => tile.CommandParameter).ToArray());
+                Assert.IsTrue(tiles.All(tile => !tile.HasItems && ReferenceEquals(tile.Command, shell.Run)));
+                var names = tiles.Select(tile => AutomationProperties.GetName(tile)).ToArray();
+                Assert.AreEqual(names.Length, names.Distinct().Count(), string.Join(", ", names));
+                Assert.AreEqual("Rectangle (R)", AutomationProperties.GetName(Tile("Rectangle")));
+                Assert.AreEqual("Markup rectangle", AutomationProperties.GetName(Tile("MarkupRectangle")));
+                Assert.AreEqual("MarkupRectangleRailTile", AutomationProperties.GetAutomationId(Tile("MarkupRectangle")));
+                AssertRailFits();
+
+                await shell.Run.ExecuteAsync("MarkupRectangle");
+                await LayoutAsync();
+                Assert.IsTrue(Tile("MarkupRectangle").IsChecked);
+                Assert.IsFalse(Tile("Rectangle").IsChecked);
+                Assert.IsFalse(Tile("Pan").IsChecked);
+
+                // A default-height window unfolds the most important group first.
+                root.Height = 820 - titleBar;
+                await LayoutAsync();
+                Assert.IsFalse(Flyout("Transform tools").IsVisible);
+                Assert.IsTrue(Tile("Perspective").IsVisible);
+                AssertRailFits();
+
+                // The minimum window folds every group; each group button offers the last tool used.
+                root.Height = shell.MinHeight - titleBar;
+                await LayoutAsync();
+                Assert.IsTrue(flyouts.All(flyout => flyout.IsVisible));
+                Assert.IsTrue(Shown().OfType<MenuItem>().All(item => item.HasItems || item.CommandParameter is "Pan" or "Distance"));
+                var markup = Flyout("Markup tools");
+                Assert.AreEqual("Active", markup.Tag);
+                Assert.AreEqual("MarkupRectangle", WorkspaceRail.GetPrimaryAction(markup));
+                AssertRailFits();
+
+                root.Height = 1500 - titleBar;
+                await LayoutAsync();
+                Assert.IsTrue(flyouts.All(flyout => !flyout.IsVisible));
+                Assert.IsTrue(Tile("MarkupRectangle").IsVisible && Tile("MarkupRectangle").IsChecked);
+            }
+            finally
+            {
+                source.RootVisual = null;
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+
+            IEnumerable<FrameworkElement> Shown() =>
+                shell.ToolRail.Items.OfType<FrameworkElement>().Where(item => item.IsVisible);
+            MenuItem Tile(string action) => shell.ToolRail.Items.OfType<MenuItem>()
+                .Single(item => !item.HasItems && Equals(item.CommandParameter, action));
+            MenuItem Flyout(string header) => shell.ToolRail.Items.OfType<MenuItem>().Single(item => Equals(item.Header, header));
+
+            void AssertRailFits()
+            {
+                var shown = Shown().ToArray();
+                Assert.IsFalse(shown[0] is Separator || shown[^1] is Separator, "The rail starts or ends with a separator.");
+                Assert.IsFalse(shown.Zip(shown.Skip(1)).Any(pair => pair.First is Separator && pair.Second is Separator),
+                    "The rail shows two separators in a row.");
+                var last = shown[^1];
+                double bottom = last.TranslatePoint(new Point(0, last.ActualHeight), shell.ToolRailHost).Y;
+                Assert.IsTrue(bottom <= shell.ToolRailHost.ActualHeight,
+                    $"The rail overflows its {shell.ToolRailHost.ActualHeight:0} DIP by {bottom - shell.ToolRailHost.ActualHeight:0}.");
+            }
+
+            async Task LayoutAsync()
+            {
+                root.UpdateLayout();
+                await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+            }
         });
     }
 
@@ -460,6 +559,144 @@ public sealed class WorkspaceShellTests
                             surface.MeasurementUnits.TranslatePoint(new Point(), view).Y, 1);
                     }
                 }
+            }
+
+            async Task LayoutAsync()
+            {
+                root.UpdateLayout();
+                await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+            }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)] // Stock AvalonDock styling, as used in High Contrast.
+    public void StackedFixedPanesFitTheirContentAndTheFlexiblePaneAbsorbsResizing(bool arcTheme)
+    {
+        // Saved from a real session: three panes stacked with fractional heights.
+        const string stacked = """
+            <MagickCropWorkspace version="1">
+              <LayoutRoot>
+                <RootPanel Orientation="Horizontal">
+                  <LayoutDocumentPane DockWidth="1.0595382746051034*" />
+                  <LayoutAnchorablePaneGroup DockWidth="229" Orientation="Vertical">
+                    <LayoutAnchorablePane DockWidth="229" DockHeight="0.71705209784223*">
+                      <LayoutAnchorable Title="Histogram" ContentId="histogram" IsSelected="true" CanDockAsTabbedDocument="false" />
+                    </LayoutAnchorablePane>
+                    <LayoutAnchorablePane DockHeight="1.0243401059577977*">
+                      <LayoutAnchorable Title="Navigator" ContentId="navigator" IsSelected="true" CanDockAsTabbedDocument="false" />
+                    </LayoutAnchorablePane>
+                    <LayoutAnchorablePane DockHeight="1.6659436008676791*">
+                      <LayoutAnchorable Title="Measure" ContentId="measurements" IsSelected="true" CanDockAsTabbedDocument="false" />
+                    </LayoutAnchorablePane>
+                  </LayoutAnchorablePaneGroup>
+                </RootPanel>
+                <TopSide /><RightSide /><LeftSide /><BottomSide /><FloatingWindows /><Hidden />
+              </LayoutRoot>
+            </MagickCropWorkspace>
+            """;
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-FittedPanes-").FullName;
+            string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var root = shell.Dock;
+            ((Panel)root.Parent).Children.Remove(root);
+            root.Theme = arcTheme ? new AvalonDock.Themes.ArcDarkTheme() : null;
+            using var source = new HwndSource(new HwndSourceParameters("Fitted panes", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                source.RootVisual = root;
+                root.Height = 760;
+                await LayoutAsync();
+                Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "calibration-v1.mcm")));
+                using (var layout = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(stacked)))
+                    shell.DockHost.Restore(layout);
+                await LayoutAsync();
+                AssertFitted();
+                double histogram = Height("histogram"), navigator = Height("navigator"), measure = Height("measurements");
+
+                Assert.IsTrue(measure > histogram + navigator, "The flexible pane should take the free height.");
+
+                root.Height = 560;
+                await LayoutAsync();
+                Assert.AreEqual(histogram, Height("histogram"), 0.5);
+                Assert.AreEqual(navigator, Height("navigator"), 0.5);
+                Assert.AreEqual(measure - 200, Height("measurements"), 1);
+                root.Height = 760;
+                await LayoutAsync();
+                Assert.AreEqual(measure, Height("measurements"), 1);
+
+                // A splitter drag writes a pixel height; the fitted pane keeps its content height.
+                PaneOf("histogram").DockHeight = new GridLength(300);
+                await LayoutAsync();
+                Assert.AreEqual(histogram, Height("histogram"), 0.5);
+
+                using (var saved = new MemoryStream())
+                {
+                    shell.DockHost.Save(saved);
+                    saved.Position = 0;
+                    shell.DockHost.Restore(saved);
+                }
+                await LayoutAsync();
+                AssertFitted();
+                Assert.AreEqual(measure, Height("measurements"), 1);
+
+                // View menu hide/show and pin/unpin return the pane to its content height.
+                Anchorable("histogram").Hide();
+                await LayoutAsync();
+                shell.DockHost.ShowPane("histogram");
+                await LayoutAsync();
+                Assert.IsInstanceOfType<LayoutAnchorablePaneGroup>(PaneOf("histogram").Parent, "Show should return the pane to its stacked place.");
+                AssertFitted();
+                Assert.AreEqual(histogram, Height("histogram"), 0.5);
+                Anchorable("navigator").ToggleAutoHide();
+                await LayoutAsync();
+                Anchorable("navigator").ToggleAutoHide();
+                await LayoutAsync();
+                AssertFitted();
+                Assert.AreEqual(navigator, Height("navigator"), 0.5);
+                Assert.AreEqual(measure, Height("measurements"), 1);
+
+                // Tabbed with Measure, the histogram's pane becomes flexible and shares the space again.
+                var measureItem = Anchorable("measurements");
+                ((LayoutAnchorablePane)measureItem.Parent).RemoveChild(measureItem);
+                PaneOf("histogram").Children.Add(measureItem);
+                await LayoutAsync();
+                Assert.IsTrue(PaneOf("histogram").DockHeight.IsStar);
+                Assert.IsTrue(PaneOf("navigator").DockHeight.IsAuto);
+                Assert.IsTrue(Height("histogram") > histogram + 200, "The flexible pane should absorb the free height.");
+            }
+            finally
+            {
+                source.RootVisual = null;
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+
+            void AssertFitted()
+            {
+                var surface = shell.DockHost.Active!.Surface;
+                Assert.IsTrue(PaneOf("histogram").DockHeight.IsAuto);
+                Assert.IsTrue(PaneOf("navigator").DockHeight.IsAuto);
+                Assert.IsTrue(PaneOf("measurements").DockHeight.IsStar);
+                var histogramView = shell.DockHost.Panes.Single(pane => pane.Id == "histogram").View;
+                Assert.AreEqual(surface.WorkspaceHistogram!.ActualHeight, histogramView.ActualHeight, 0.5, "The histogram pane has slack below its plot.");
+                var navigatorView = (ScrollViewer)surface.WorkspaceNavigator!;
+                Assert.AreEqual(navigatorView.ExtentHeight, navigatorView.ViewportHeight, 0.5, "The navigator pane does not fit its content.");
+            }
+
+            LayoutAnchorable Anchorable(string id) => root.Layout.Descendents().OfType<LayoutAnchorable>().Single(item => item.ContentId == id);
+            LayoutAnchorablePane PaneOf(string id) => (LayoutAnchorablePane)Anchorable(id).Parent;
+            double Height(string id)
+            {
+                DependencyObject? node = ((WorkspacePane)PaneOf(id).SelectedContent!.Content).View;
+                while (node is not null and not AvalonDock.Controls.LayoutAnchorablePaneControl)
+                    node = VisualTreeHelper.GetParent(node);
+                return ((FrameworkElement)node!).ActualHeight;
             }
 
             async Task LayoutAsync()

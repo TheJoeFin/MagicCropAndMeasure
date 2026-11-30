@@ -11,9 +11,11 @@ internal sealed class WorkspaceTab(EditorDocumentSession session, EditorSurface 
     internal string Title => Session.DisplayName + (Session.IsDirty ? " *" : "");
 }
 
-internal sealed class WorkspacePane(string id, string title)
+internal sealed class WorkspacePane(string id, string title, bool fitsContent = false)
 {
     internal string Id { get; } = id;
     internal string Title { get; } = title;
+    /// <summary>Stacked vertically, the pane takes its content's height and leaves the rest to flexible panes.</summary>
+    internal bool FitsContent { get; } = fitsContent;
     public WorkspacePaneView View { get; } = new();
 }

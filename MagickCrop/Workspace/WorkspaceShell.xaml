@@ -136,11 +136,6 @@
                     BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                 <ContentPresenter x:Name="ToolOptionsHost" AutomationProperties.Name="Active tool options" />
             </Border>
-            <local:WorkspaceInfoBar x:Name="WorkspaceNotice" DockPanel.Dock="Top" IsClosable="True" IsOpen="False"
-                                    Style="{StaticResource {x:Type ui:InfoBar}}"
-                                    AutomationProperties.LiveSetting="Assertive" />
-            <ProgressBar x:Name="OpenProgress" DockPanel.Dock="Top" Height="3" Visibility="Collapsed"
-                         IsIndeterminate="True" AutomationProperties.Name="Opening a document" />
             <Border DockPanel.Dock="Bottom" Padding="7,3" MinHeight="23"
                     BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
                 <Grid TextElement.FontSize="11">
@@ -155,8 +150,9 @@
                                TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </Grid>
             </Border>
-            <Border DockPanel.Dock="Left" Width="37" Padding="2,3" BorderThickness="0,0,1,0"
-                    BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}">
+            <!-- The rail is docked before notices and progress, so its height changes only with the window. -->
+            <Border x:Name="ToolRailHost" DockPanel.Dock="Left" Width="37" Padding="2,3" BorderThickness="0,0,1,0"
+                    BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" SizeChanged="ToolRailHost_SizeChanged">
                 <Menu x:Name="ToolRail" AutomationProperties.Name="Canvas tools" Style="{StaticResource WorkspaceMenuStrip}"
                       IsMainMenu="False" VerticalAlignment="Top">
                     <Menu.ItemsPanel>
@@ -183,14 +179,14 @@
                         </MenuItem>
                         <MenuItem Header="Grid straighten" Icon="{ui:SymbolIcon Table24}" Command="{Binding Run}" CommandParameter="GridStraighten" />
                     </MenuItem>
-                    <MenuItem Header="Pickers and regions" Style="{StaticResource WorkspaceRailItem}">
+                    <MenuItem AutomationProperties.AutomationId="PickersRail" Header="Pickers and regions" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Eyedropper24" FontSize="18" /></MenuItem.Icon>
                         <MenuItem Header="Local area" Icon="{ui:SymbolIcon SelectObject24}" Command="{Binding Run}" CommandParameter="LocalArea" />
                         <MenuItem Header="White point" Icon="{ui:SymbolIcon Eyedropper24}" Command="{Binding Run}" CommandParameter="WhitePicker" />
                         <MenuItem Header="Black point" Icon="{ui:SymbolIcon Symbol=Eyedropper24, Filled=True}" Command="{Binding Run}" CommandParameter="BlackPicker" />
                         <MenuItem Header="Object erase" Icon="{ui:SymbolIcon EraserMedium24}" Command="{Binding Run}" CommandParameter="ObjectErase" />
                     </MenuItem>
-                    <Separator Width="22" Margin="0,4" HorizontalAlignment="Center" />
+                    <Separator Style="{StaticResource WorkspaceRailSeparator}" />
                     <MenuItem Header="Distance" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
                               Command="{Binding Run}" CommandParameter="Distance" InputGestureText="D" ToolTip="Distance (D)"
                               AutomationProperties.Name="Distance (D)">
@@ -217,7 +213,7 @@
                         <MenuItem Header="Find boundary point" Icon="{ui:SymbolIcon PointScan24}" Command="{Binding Run}" CommandParameter="ConstructionBoundary" />
                         <MenuItem Header="Select faces" Icon="{ui:SymbolIcon ShapeUnion24}" Command="{Binding Run}" CommandParameter="ConstructionFace" />
                     </MenuItem>
-                    <Separator Width="22" Margin="0,4" HorizontalAlignment="Center" />
+                    <Separator Style="{StaticResource WorkspaceRailSeparator}" />
                     <MenuItem AutomationProperties.AutomationId="MarkupToolsRail" Header="Markup tools" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Edit24" FontSize="18" /></MenuItem.Icon>
                         <MenuItem Header="Select" Icon="{ui:SymbolIcon Cursor24}" Command="{Binding Run}" CommandParameter="MarkupSelect" InputGestureText="V" ToolTip="Select markup (V)" />
@@ -233,6 +229,11 @@
                     </MenuItem>
                 </Menu>
             </Border>
+            <local:WorkspaceInfoBar x:Name="WorkspaceNotice" DockPanel.Dock="Top" IsClosable="True" IsOpen="False"
+                                    Style="{StaticResource {x:Type ui:InfoBar}}"
+                                    AutomationProperties.LiveSetting="Assertive" />
+            <ProgressBar x:Name="OpenProgress" DockPanel.Dock="Top" Height="3" Visibility="Collapsed"
+                         IsIndeterminate="True" AutomationProperties.Name="Opening a document" />
             <Grid>
                 <ad:DockingManager x:Name="Dock" AllowMixedOrientation="False"
                                    AllowDetachedWindows="False" IgnoreTabControlKeyBindings="True">

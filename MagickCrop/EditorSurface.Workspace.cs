@@ -427,7 +427,13 @@ public partial class EditorSurface
     internal string WorkspaceViewportStatus => workspacePointer is { } point
         ? $"{point.X:0}, {point.Y:0} px  |  {canvasScale.ScaleX:P0}" : $"{canvasScale.ScaleX:P0}";
 
-    internal (WorkspaceAction Action, string Label) WorkspaceActiveTool => ActiveTool switch
+    internal (WorkspaceAction Action, string Label) WorkspaceActiveTool => DescribeTool(ActiveTool);
+
+    // The rail names its tiles with the labels the status bar shows, which tell measure and markup tools apart.
+    internal static string? ToolLabel(WorkspaceAction action) => Enum.GetValues<CanvasTool>().Select(DescribeTool)
+        .Where(tool => tool.Action == action).Select(tool => tool.Label).FirstOrDefault();
+
+    private static (WorkspaceAction Action, string Label) DescribeTool(CanvasTool tool) => tool switch
     {
         CanvasTool.Distance => (WorkspaceAction.Distance, "Distance"),
         CanvasTool.Angle => (WorkspaceAction.Angle, "Angle"),
