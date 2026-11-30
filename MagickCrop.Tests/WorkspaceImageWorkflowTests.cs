@@ -691,7 +691,7 @@ public sealed class WorkspaceImageWorkflowTests
         });
     }
 
-    private static string CreateLandmarks(TestDirectory scratch)
+    internal static string CreateLandmarks(TestDirectory scratch)
     {
         string path = scratch.File("landmarks.png");
         WriteRaster(path, 160, 128, new Drawables()
@@ -700,7 +700,7 @@ public sealed class WorkspaceImageWorkflowTests
         return path;
     }
 
-    private static string CreateDocumentPhoto(TestDirectory scratch)
+    internal static string CreateDocumentPhoto(TestDirectory scratch)
     {
         string path = scratch.File("document.png");
         WriteRaster(path, 160, 128, new Drawables()
@@ -709,7 +709,7 @@ public sealed class WorkspaceImageWorkflowTests
         return path;
     }
 
-    private static void SelectFirstPerspectiveCandidate(EditorSurface editor)
+    internal static void SelectFirstPerspectiveCandidate(EditorSurface editor)
     {
         var candidates = editor.QuadrilateralSelectorControl.QuadrilateralList;
         Assert.IsNotEmpty(candidates.Items);
@@ -766,7 +766,7 @@ public sealed class WorkspaceImageWorkflowTests
         Assert.AreEqual(expected.Y, actual.Y, 0.05, "Overlay Y");
     }
 
-    private static void Click(ButtonBase button)
+    internal static void Click(ButtonBase button)
     {
         Assert.IsTrue(button.IsEnabled);
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -782,7 +782,7 @@ public sealed class WorkspaceImageWorkflowTests
         }
     }
 
-    private static async Task WaitForEditAsync(WorkspaceTab tab, EditorDocumentSnapshot original)
+    internal static async Task WaitForEditAsync(WorkspaceTab tab, EditorDocumentSnapshot original)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (tab.Surface.ViewModel.IsBusy || ReferenceEquals(tab.Session.Snapshot, original))
@@ -792,7 +792,7 @@ public sealed class WorkspaceImageWorkflowTests
         }
     }
 
-    private static void WithEditor(TestDirectory scratch, string path, Func<WorkspaceShell, WorkspaceTab, Task> test,
+    internal static void WithEditor(TestDirectory scratch, string path, Func<WorkspaceShell, WorkspaceTab, Task> test,
         AspectRatioItem? ratio = null)
     {
         WpfTestDispatcher.Run(async () =>
