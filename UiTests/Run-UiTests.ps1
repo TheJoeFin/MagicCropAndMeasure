@@ -1,28 +1,36 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [string[]] $Suite = @('Appearance', 'Documents', 'Editing', 'Recovery'),
+    [string[]] $Suite = @('Appearance', 'Documents', 'Editing', 'Recovery', 'Transforms', 'Geometry', 'Markup', 'Legacy'),
     [string] $ArtifactRoot = (Join-Path $PSScriptRoot 'artifacts'),
     [ValidateRange(5, 120)][int] $TimeoutSeconds = 15,
-    [ValidateSet('Light', 'Dark', 'HighContrast')][string] $ExpectedTheme
+    [ValidateSet('Light', 'Dark', 'HighContrast')][string] $ExpectedTheme,
+    [switch] $List
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+. "$PSScriptRoot\Workspace.Tests.ps1"
+. "$PSScriptRoot\EditorWorkflows.Tests.ps1"
+$selected = @($Suite -split ',' | ForEach-Object { $_.Trim() } | Select-Object -Unique)
+foreach ($name in $selected) {
+    if ($name -notin $cases.Suite) { throw "Unknown UI suite '$name'." }
+}
+$selectedCases = @($cases | Where-Object { $_.Suite -in $selected })
+if ($List) {
+    $selectedCases | ForEach-Object { [pscustomobject]@{ Suite = $_.Suite; Name = $_.Name } }
+    return
+}
+
 if (!$IsWindows -or ![Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
     throw 'UI tests require an unlocked, interactive Windows desktop.'
 }
 
 $repo = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\DesktopHarness.ps1"
-. "$PSScriptRoot\Workspace.Tests.ps1"
 if (![MagickCropDesktop]::IsInputDesktopAvailable()) {
     throw 'The Windows input desktop is locked or unavailable.'
-}
-$selected = @($Suite -split ',' | ForEach-Object { $_.Trim() } | Select-Object -Unique)
-foreach ($name in $selected) {
-    if ($name -notin $cases.Suite) { throw "Unknown UI suite '$name'." }
 }
 
 $run = New-Item -ItemType Directory -Path (Join-Path $ArtifactRoot ('run-' + [guid]::NewGuid().ToString('N'))) -Force
@@ -123,7 +131,7 @@ try {
     try { $isLocked = $inputLock.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $isLocked = $true }
     if (!$isLocked) { throw 'Another MagickCrop UI test runner is using this desktop.' }
-    $results = @($cases | Where-Object Suite -In $selected | ForEach-Object { Invoke-WorkspaceCase $_ })
+    $results = @($selectedCases | ForEach-Object { Invoke-WorkspaceCase $_ })
 }
 finally {
     if ($isLocked) { $inputLock.ReleaseMutex() }

@@ -120,21 +120,26 @@ function Wait-Until([string] $Description, [scriptblock] $Condition) {
     throw "Timed out: $Description."
 }
 
-function Start-Workspace($Context, [string[]] $Paths = @()) {
-    $process = Start-Target $Context $Paths
+function Set-TargetWindow($Context, [Diagnostics.Process] $Process) {
     $Context.Window = Wait-Until "main HWND of owned process $($process.Id)" {
         $process.Refresh()
-        if ($process.HasExited) { throw "The workspace exited ($($process.ExitCode)) before it showed a window." }
+        if ($process.HasExited) { throw "The app exited ($($process.ExitCode)) before it showed a window." }
         if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $process.MainWindowHandle.ToInt64() }
     }
     $Context.Dpi = [MagickCropDesktop]::GetDpiForWindow([IntPtr]$Context.Window)
+}
+
+function Start-Workspace($Context, [string[]] $Paths = @()) {
+    $process = Start-Target $Context $Paths
+    Set-TargetWindow $Context $process
     Wait-Element $Context 'WorkspaceStatus'
     return $process
 }
 
-function Wait-Element($Context, [string] $Selector, [string] $Contains, [switch] $Gone, [string] $Type) {
+function Wait-Element($Context, [string] $Selector, [string] $Contains, [switch] $Gone, [string] $Type, [string] $Value) {
     $command = @('wait-for', $Selector, '--timeout', [string]($TimeoutSeconds * 1000))
     if ($Contains) { $command += @('--value', $Contains, '--contains') }
+    elseif ($Value) { $command += @('--value', $Value) }
     if ($Gone) { $command += '--gone' }
     if ($Type) { $command += @('--type', $Type) }
     $null = Invoke-Ui $Context @command

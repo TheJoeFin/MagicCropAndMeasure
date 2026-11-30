@@ -1,10 +1,11 @@
 # Magick Crop & Measure desktop UI tests
 
-These tests drive the real, unpackaged WPF workspace with Windows UI Automation and actual
+These tests drive the real, unpackaged WPF app with Windows UI Automation and actual
 keyboard and mouse input. They use the same style of testing as Text Grab's desktop suite:
 target a window owned by the test process, wait for observable UI states, and retain evidence
 when something fails. They complement `MagickCrop.Tests` and the
-[V2 manual test plan](../docs/v2/review-fixes-test-plan.md).
+[V2 manual test plan](../docs/v2/review-fixes-test-plan.md). See the
+[coverage plan and evidence](../docs/v2/coverage.md) for what still needs coverage.
 
 ## Run
 
@@ -13,11 +14,13 @@ Use an unlocked Windows desktop with PowerShell 7, the .NET 10 SDK, and `winapp`
 desktop idle while the suite runs. Do not run it in a headless or Session 0 CI runner.
 
 ```powershell
+pwsh -NoProfile -File .\UiTests\Run-UiTests.ps1 -List
 pwsh -NoProfile -File .\UiTests\Run-UiTests.ps1
 pwsh -NoProfile -File .\UiTests\Run-UiTests.ps1 -Suite Appearance,Editing -ExpectedTheme Dark
 ```
 
-`-Suite` takes `Appearance`, `Documents`, `Editing`, or `Recovery`. `-ExpectedTheme Light`,
+`-List` verifies case registration and suite selection without building or starting the app.
+`-Suite` takes `Appearance`, `Documents`, `Editing`, `Recovery`, `Transforms`, `Geometry`, `Markup`, or `Legacy`. `-ExpectedTheme Light`,
 `Dark`, or `HighContrast` rejects a desktop that is not already configured that way. The
 runner never changes themes, the clipboard, or file associations. For a display matrix,
 repeat `Appearance` on desktops with the desired themes and display scales. Failure to
@@ -34,8 +37,12 @@ cleans up its own remaining app processes and exits nonzero on any failure.
 |---|---|
 | `Appearance` | Welcome text and action names, visibility and non-overlap; sampled rendered text contrast; File/View access, split tool rail and active hint at the `460 × 480` DIP minimum. |
 | `Documents` | Ctrl+O and the Windows file picker; warm forwarding and duplicate tab activation; recents and thumbnail persistence; dismissible error for a malformed project; canceled window exit versus canceled Close All; untouched calibrated projects stay clean. |
-| `Editing` | Canvas distance drag, Ctrl+Z/Ctrl+Shift+Z, calibrated units and distance, real text input that must not trigger tools, Ctrl+S with archive verification and reopen, Ctrl+E through export options and the native picker with format, dimensions, and measurement overlay pixels checked. |
-| `Recovery` | Autosave to the isolated profile, restart after forced termination, restore from the startup dialog, and save the restored measurement without changing the source. |
+| `Editing` | Canvas distance drag, Ctrl+Z/Ctrl+Shift+Z, calibrated units and distance, text input that must not trigger tools, Ctrl+S with archive verification and reopen, and Ctrl+E with PNG measurement pixels, options/picker cancellation, and JPEG encoding checks. |
+| `Recovery` | Autosave and restart after forced termination; save a restored document without changing the source; defer, select one of two recovery copies, and cancel or confirm discard. |
+| `Transforms` | Detect and apply a crop, verify saved pixels, then undo/redo; cancel and apply an aspect-locked resize; reset, cancel, apply and undo precise rotation. |
+| `Geometry` | Draw angle, rectangle, circle, polygon, freehand length and both guides; undo/redo, save and reopen the geometry; verify construction edges share an endpoint and undo separately. |
+| `Markup` | Draw a pen stroke, highlighter and arrow, erase only the pen stroke, and verify markup and measurement isolation and persistence through undo. |
+| `Legacy` | Launch with `--legacy-workspace` and open a calibrated v1 `.mcm`; check that measurements and markup load and the input file remains unchanged. |
 
 Contrast is sampled from rendered welcome text and the narrow-window angle hint, not
 inferred from resource values. Bounds and accessible text checks cover the surfaces

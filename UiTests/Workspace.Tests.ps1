@@ -42,6 +42,15 @@ function Close-Workspace($Context, [Diagnostics.Process] $Process) {
     $Context.Window = $null
 }
 
+function Wait-ExportFile([string] $Path) {
+    $null = Wait-Until "completed export '$Path'" {
+        if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+        try { $stream = [IO.File]::Open($Path, 'Open', 'Read', 'None') }
+        catch [IO.IOException] { return $false }
+        try { $stream.Length -gt 0 } finally { $stream.Dispose() }
+    }
+}
+
 $cases = @(
     @{ Suite = 'Appearance'; Name = 'welcome-and-minimum-width'; Run = {
         param($c)
@@ -227,12 +236,7 @@ $cases = @(
         finally { $c.Window = $main }
         $destination = Join-Path $c.Fixture 'desktop-export.png'
         Set-FilePickerPath $c $process $destination -Save
-        $null = Wait-Until 'the exported image to finish writing' {
-            if (!(Test-Path -LiteralPath $destination -PathType Leaf)) { return $false }
-            try { $stream = [IO.File]::Open($destination, 'Open', 'Read', 'None') }
-            catch [IO.IOException] { return $false }
-            try { $stream.Length -gt 0 } finally { $stream.Dispose() }
-        }
+        Wait-ExportFile $destination
         $image = [Drawing.Bitmap]::new($destination)
         $original = $null
         try {
@@ -259,6 +263,65 @@ $cases = @(
             $image.Dispose()
         }
         Wait-Element $c 'MeasurementSummary' -Contains '1 measurement'
+    } }
+
+    @{ Suite = 'Editing'; Name = 'cancel-export-then-save-jpeg'; Run = {
+        param($c)
+        $process = Open-Png $c
+        $source = Join-Path $c.Fixture 'calibration-source.png'
+        $hashBefore = (Get-FileHash -LiteralPath $source).Hash
+        $main = $c.Window
+        foreach ($attempt in @('options-cancel', 'picker-cancel', 'jpeg')) {
+            Send-Keys $c 'ctrl+e'
+            $options = Wait-OwnedWindow $c $process -Title 'Save Options'
+            $c.Window = $options.hwnd
+            try {
+                if ($attempt -eq 'options-cancel') {
+                    Invoke-Element $c 'CancelButton'
+                }
+                else {
+                    if ($attempt -eq 'jpeg') {
+                        $null = Invoke-Ui $c click 'FormatComboBox'
+                        Send-Keys $c 'home down enter'
+                        Wait-Element $c 'QualityValueText' -Contains '90%'
+                        Save-Screenshot $c 'jpeg-options'
+                    }
+                    Invoke-Element $c 'SaveButton'
+                }
+            }
+            catch {
+                Save-FailureArtifacts $c "export-$attempt"
+                throw
+            }
+            finally { $c.Window = $main }
+            $null = Wait-Until 'save options to close' { ![MagickCropDesktop]::Owner([IntPtr][long]$options.hwnd) }
+
+            if ($attempt -eq 'picker-cancel') {
+                $picker = Wait-OwnedWindow $c $process '#32770'
+                $c.Window = $picker.hwnd
+                try { Send-Keys $c 'esc' }
+                finally { $c.Window = $main }
+                $null = Wait-Until 'canceled picker to close' { ![MagickCropDesktop]::Owner([IntPtr][long]$picker.hwnd) }
+            }
+            if ($attempt -ne 'jpeg') {
+                $null = Wait-Until 'export command to be ready again' {
+                    [bool]::Parse((Get-UiProperty $c 'ExportShortcut' 'IsEnabled'))
+                }
+                Assert-Equal @(Get-ChildItem -LiteralPath $c.Fixture -File).Count 3 "No new file after $attempt"
+            }
+        }
+
+        $destination = Join-Path $c.Fixture 'desktop-export.jpg'
+        Set-FilePickerPath $c $process $destination -Save
+        Wait-ExportFile $destination
+        $image = [Drawing.Bitmap]::new($destination)
+        try {
+            Assert-Equal $image.RawFormat.Guid ([Drawing.Imaging.ImageFormat]::Jpeg.Guid) 'JPEG encoder'
+            Assert-Equal $image.Width 320 'JPEG width'
+            Assert-Equal $image.Height 240 'JPEG height'
+        }
+        finally { $image.Dispose() }
+        Assert-Equal (Get-FileHash -LiteralPath $source).Hash $hashBefore 'Export preserves the source'
     } }
 
     @{ Suite = 'Documents'; Name = 'cancel-exit-and-close-all'; Run = {
@@ -330,6 +393,71 @@ $cases = @(
         Wait-Element $c 'WorkspaceFeedback' -Contains 'Saved restored.mcm'
         Assert-Equal (Read-McmMeasurements $destination).DistanceMeasurements.Count 1 'Measurement in the saved recovered project'
         if (Test-Path -LiteralPath $recovery.FullName) { throw 'Saving a recovered tab did not consume its old recovery copy.' }
+        Close-Workspace $c $process
+    } }
+
+    @{ Suite = 'Recovery'; Name = 'defer-choose-and-confirm-discard'; Run = {
+        param($c)
+        $directory = (New-Item -ItemType Directory -Path (Join-Path $c.Profile 'Workspace\Recovery') -Force).FullName
+        $chosen = Join-Path $directory 'chosen.mcm'
+        $unselected = Join-Path $directory 'unselected.mcm'
+        $source = Join-Path $c.Fixture 'calibration-v1.mcm'
+        Copy-Item -LiteralPath $source -Destination $chosen
+        Copy-Item -LiteralPath (Join-Path $c.Fixture 'legacy-defaults.mcm') -Destination $unselected
+        $sourceHash = (Get-FileHash -LiteralPath $source).Hash
+        $unselectedHash = (Get-FileHash -LiteralPath $unselected).Hash
+
+        $process = Start-Workspace $c
+        Wait-Element $c 'Restore 2 unsaved documents?' -Type Text
+        Wait-Element $c 'CloseButton' -Contains 'Not now'
+        Invoke-Element $c 'CloseButton'
+        Wait-Element $c 'Restore 2 unsaved documents?' -Type Text -Gone
+        Wait-Element $c 'WorkspaceStatus' -Contains 'No document'
+        Assert-Equal (Get-FileHash -LiteralPath $chosen).Hash $sourceHash 'Deferring preserves the chosen copy'
+        Assert-Equal (Get-FileHash -LiteralPath $unselected).Hash $unselectedHash 'Deferring preserves the other copy'
+        Close-Workspace $c $process
+
+        $process = Start-Workspace $c
+        Wait-Element $c 'SecondaryButton' -Contains 'Choose'
+        Invoke-Element $c 'SecondaryButton'
+        Wait-Element $c 'Choose documents to restore' -Type Text
+        Wait-Element $c 'PrimaryButton' -Contains 'Restore selected'
+        Assert-Equal ([bool]::Parse((Get-UiProperty $c 'PrimaryButton' 'IsEnabled'))) $false 'Restore requires a selection'
+        $null = Invoke-Ui $c click 'calibration-source.png' --type ListItem
+        Invoke-Element $c 'PrimaryButton'
+        Wait-Element $c 'WorkspaceStatus' -Contains '640 x 360 px'
+        Wait-Element $c 'WorkspaceStatus' -Contains 'mm/px'
+        Send-Keys $c 'ctrl+s'
+        $destination = Join-Path $c.Fixture 'chosen-restored.mcm'
+        Set-FilePickerPath $c $process $destination -Save
+        Wait-Element $c 'WorkspaceFeedback' -Contains 'Saved chosen-restored.mcm'
+        $measurements = Read-McmMeasurements $destination
+        Assert-Equal $measurements.GlobalUnits 'mm' 'Selected calibration survives recovery'
+        Assert-Equal $measurements.DistanceMeasurements.Count 2 'Selected distance measurements survive recovery'
+        Assert-Equal (Test-Path -LiteralPath $chosen) $false 'Saving consumes the selected recovery copy only'
+        Assert-Equal (Get-FileHash -LiteralPath $unselected).Hash $unselectedHash 'Unselected recovery stays unchanged'
+        Send-Keys $c 'ctrl+w'
+        Wait-Element $c 'WorkspaceStatus' -Contains 'No document'
+        Close-Workspace $c $process
+
+        $process = Start-Workspace $c
+        Wait-Element $c 'Restore 1 unsaved document?' -Type Text
+        Invoke-Element $c 'Discard...'
+        Wait-Element $c 'Discard recovered documents?' -Type Text
+        Wait-Element $c 'CloseButton' -Contains 'Keep'
+        Invoke-Element $c 'CloseButton'
+        Wait-Element $c 'Discard recovered documents?' -Type Text -Gone
+        Assert-Equal (Get-FileHash -LiteralPath $unselected).Hash $unselectedHash 'Canceling discard keeps the recovery'
+        Close-Workspace $c $process
+
+        $process = Start-Workspace $c
+        Wait-Element $c 'Restore 1 unsaved document?' -Type Text
+        Invoke-Element $c 'Discard...'
+        Wait-Element $c 'Discard recovered documents?' -Type Text
+        Invoke-Element $c 'PrimaryButton'
+        Wait-Element $c 'WorkspaceFeedback' -Contains 'Discarded the recovered documents'
+        Assert-Equal (Test-Path -LiteralPath $unselected) $false 'Confirmed discard removes the remaining recovery'
+        Assert-Equal (Get-FileHash -LiteralPath $source).Hash $sourceHash 'Recovery actions preserve the source project'
         Close-Workspace $c $process
     } }
 )
