@@ -982,20 +982,10 @@ public partial class EditorSurface : UserControl, IMainWindowView
             UpdateUnWarpGuideCurves();
     }
 
-    private async Task<(MagickImage Image, int TargetWidth, int TargetHeight)?> CorrectDistortion(string pathOfImage)
+    private async Task<(int TargetWidth, int TargetHeight)?> CorrectDistortion(MagickImage image)
     {
-        if (lines is null || selectedAspectRatio is null)
+        if (lines?.Points is not { Count: 4 } points || selectedAspectRatio is null || MainImage.ActualWidth <= 0)
             return null;
-
-        MagickImage image = new(pathOfImage);
-        double scaleFactor = image.Width / MainImage.ActualWidth;
-
-        //  #   X     Y
-        //  1   798   304
-        //  2   2410  236
-        //  3   2753  1405
-        //  4   704   1556
-        //  3264 x 1836
 
         // Ratio defined by Height / Width
         double aspectRatio = selectedAspectRatio.RatioValue;
@@ -1010,33 +1000,40 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (!double.IsFinite(aspectRatio) || aspectRatio <= 0)
             return null;
 
-        Rect? visualContentBounds = ReflectionHelper.GetPrivatePropertyValue(lines, "VisualContentBounds") as Rect?;
-        Rect finalSize = new(0, 0, MainImage.ActualWidth, MainImage.ActualHeight);
-
-        if (visualContentBounds is not null)
+        double scaleFactor = image.Width / MainImage.ActualWidth;
+        // A newly selected outline may not have been arranged yet. Size it from the corners themselves.
+        Point[] corners = [.. points];
+        double width = (corners.Max(point => point.X) - corners.Min(point => point.X)) * scaleFactor;
+        double height = width * aspectRatio;
+        if (!double.IsFinite(width) || !double.IsFinite(height) ||
+            width < 1 || height < 1 || width > int.MaxValue || height > int.MaxValue ||
+            corners.Any(point => !double.IsFinite(point.Y)) ||
+            GeometryMathHelper.PolygonArea(corners) * scaleFactor * scaleFactor < 1 ||
+            !ConstructionSolver.IsConvexRing(corners))
         {
-            int width = (int)(visualContentBounds.Value.Width * scaleFactor);
-            int height = (int)(width * aspectRatio);
-            finalSize = new(0, 0, width, height);
+            ShowEditorNotice("Position the four perspective corners around a valid region.", "Perspective correction", MessageBoxImage.Warning);
+            return null;
         }
 
+        int targetWidth = (int)width;
+        int targetHeight = (int)height;
         double[] arguments =
         [
             // top left
-            lines.Points[0].X * scaleFactor, lines.Points[0].Y * scaleFactor,
-            0,0,
+            corners[0].X * scaleFactor, corners[0].Y * scaleFactor,
+            0, 0,
 
             // bottom left
-            lines.Points[3].X * scaleFactor, lines.Points[3].Y * scaleFactor,
-            0, finalSize.Height,
+            corners[3].X * scaleFactor, corners[3].Y * scaleFactor,
+            0, targetHeight,
 
             // bottom right
-            lines.Points[2].X * scaleFactor, lines.Points[2].Y * scaleFactor,
-            finalSize.Width, finalSize.Height,
+            corners[2].X * scaleFactor, corners[2].Y * scaleFactor,
+            targetWidth, targetHeight,
 
             // top right
-            lines.Points[1].X * scaleFactor, lines.Points[1].Y * scaleFactor,
-            finalSize.Width, 0,
+            corners[1].X * scaleFactor, corners[1].Y * scaleFactor,
+            targetWidth, 0,
         ];
 
         DistortSettings distortSettings = new(DistortMethod.Perspective)
@@ -1048,12 +1045,13 @@ public partial class EditorSurface : UserControl, IMainWindowView
         {
             await Task.Run(() => image.Distort(distortSettings, arguments));
         }
-        catch (Exception ex)
+        catch (MagickException ex)
         {
             ShowEditorNotice(ex.Message, "Error", MessageBoxImage.Error);
+            return null;
         }
 
-        return (image, (int)finalSize.Width, (int)finalSize.Height);
+        return (targetWidth, targetHeight);
     }
 
     /// <summary>
@@ -1081,7 +1079,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
             originalCropHeight = CroppingRectangle.ActualHeight;
         }
 
-        (MagickImage Image, int TargetWidth, int TargetHeight)? result = await CorrectDistortion(ViewModel.ImagePath);
+        using MagickImage image = new(ViewModel.ImagePath);
+        var result = await CorrectDistortion(image);
 
         if (result is null)
         {
@@ -1089,7 +1088,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             return;
         }
 
-        (MagickImage? image, int targetWidth, int targetHeight) = result.Value;
+        var (targetWidth, targetHeight) = result.Value;
 
         bool alsoCropAndScale = AlsoCropAndScaleCheckBox.IsChecked == true;
 
@@ -1206,16 +1205,12 @@ public partial class EditorSurface : UserControl, IMainWindowView
             return;
         }
 
-        (MagickImage Image, int TargetWidth, int TargetHeight)? result = await CorrectDistortion(ViewModel.ImagePath);
-
-
-        if (result is null)
+        using MagickImage image = new(ViewModel.ImagePath);
+        if (await CorrectDistortion(image) is null)
         {
             SetUiForCompletedTask();
             return;
         }
-
-        (MagickImage? image, int _, int _) = result.Value;
 
         try
         {
@@ -1234,7 +1229,6 @@ public partial class EditorSurface : UserControl, IMainWindowView
             ViewModel.SavedPath = correctedImageFileName;
 
             SetUiForCompletedTask();
-            image.Dispose();
         }
     }
 
