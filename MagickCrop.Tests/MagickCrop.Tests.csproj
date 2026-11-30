@@ -37,7 +37,6 @@
     <ProjectReference Include="..\MagickCrop\MagickCrop.csproj">
       <SetPlatform>Platform=$(Platform)</SetPlatform>
     </ProjectReference>
-    <ProjectReference Include="..\spikes\Docking\MagickCrop.DockingSpike.csproj" />
   </ItemGroup>
 
 </Project>
