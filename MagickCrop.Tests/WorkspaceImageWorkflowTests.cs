@@ -15,6 +15,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using static MagickCrop.Tests.TestRaster;
 using InfoBarSeverity = Wpf.Ui.Controls.InfoBarSeverity;
+using Ellipse = System.Windows.Shapes.Ellipse;
 using Polygon = System.Windows.Shapes.Polygon;
 
 namespace MagickCrop.Tests;
@@ -84,6 +85,8 @@ public sealed class WorkspaceImageWorkflowTests
             using var raster = new MagickImage(tab.Session.Snapshot.ImagePath);
             Assert.AreEqual(raster.Width, raster.Height, "The selected ratio was square.");
             Assert.AreEqual(104d, raster.Width, 6);
+            Assert.AreEqual(new Size(raster.Width, raster.Height), editor.ViewModel.ActualImageSize,
+                "The status bar must report the corrected size.");
             AssertPixel(raster, (int)raster.Width / 2, (int)raster.Height / 2, MagickColors.Red);
             var measurements = tab.Session.Snapshot.CreatePackage().Measurements;
             Assert.AreEqual("mm", measurements.GlobalUnits);
@@ -91,6 +94,161 @@ public sealed class WorkspaceImageWorkflowTests
             await shell.Run.ExecuteAsync("Undo");
             Assert.AreSame(original, tab.Session.Snapshot);
         }, ratio);
+    }
+
+    /// <summary>
+    /// The primary scenario: a photographed page becomes a straightened, cropped page with one command
+    /// and one key. No candidate list, checkbox or extra dialog stands in the way once a ratio is set.
+    /// </summary>
+    [TestMethod]
+    public void PhotoToCorrectedDocumentNeedsOnlyPerspectiveAndApply()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateDocumentPhoto(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var original = tab.Session.Snapshot;
+            Assert.IsFalse(shell.Run.CanExecute("ApplyTool"), "Enter has nothing to apply before a tool opens.");
+
+            await shell.Run.ExecuteAsync("Perspective");
+            await SettleAsync(editor);
+
+            double scale = editor.MainImage.ActualWidth / 160;
+            Point[] sheet = [new(26, 19), new(130, 19), new(130, 102), new(26, 102)];
+            Ellipse[] handles = [editor.TopLeft, editor.TopRight, editor.BottomRight, editor.BottomLeft];
+            for (int i = 0; i < handles.Length; i++)
+            {
+                Point center = GeometryMathHelper.GetEllipseCenter(handles[i]);
+                Assert.AreEqual(sheet[i].X * scale, center.X, 3 * scale, $"Corner {i} should be on the detected sheet (X).");
+                Assert.AreEqual(sheet[i].Y * scale, center.Y, 3 * scale, $"Corner {i} should be on the detected sheet (Y).");
+            }
+            Assert.AreEqual(Visibility.Visible, editor.QuadrilateralSelectorControl.Visibility,
+                "Other candidates must stay available after the best one is placed.");
+            Assert.IsTrue(editor.AlsoCropAndScaleCheckBox.IsChecked == true, "A new profile crops to the corrected page.");
+            Assert.AreSame(original, tab.Session.Snapshot, "Outlining the page is not a document edit.");
+
+            Assert.IsTrue(shell.Run.CanExecute("ApplyTool"));
+            await shell.Run.ExecuteAsync("ApplyTool");
+            await WaitForEditAsync(tab, original);
+
+            using var raster = new MagickImage(tab.Session.Snapshot.ImagePath);
+            Assert.AreEqual(raster.Width, raster.Height, "The square ratio sets the output height.");
+            Assert.AreEqual(104d, raster.Width, 6, "The output is the page, not the whole photo.");
+            AssertPixel(raster, (int)raster.Width / 2, (int)raster.Height / 2, MagickColors.Red);
+            AssertPixel(raster, 4, 4, MagickColors.White);
+            Assert.AreEqual(new Size(raster.Width, raster.Height), editor.ViewModel.ActualImageSize);
+            Assert.IsFalse(editor.HasWorkspaceTransform());
+            Assert.IsFalse(shell.Run.CanExecute("ApplyTool"));
+
+            await SettleAsync(editor);
+            Rect page = editor.MainImage.TransformToAncestor(editor.MainGrid)
+                .TransformBounds(new Rect(editor.MainImage.RenderSize));
+            Rect view = new(editor.MainGrid.RenderSize);
+            view.Inflate(0.5, 0.5);
+            Assert.IsTrue(view.Contains(page), $"The corrected page {page} should be fitted into the view {view}.");
+        }, AspectRatioItem.CreateCustom("Square", 1, 1));
+    }
+
+    [TestMethod]
+    public void ReopeningPerspectiveKeepsAdjustedCornersUntilDetectionOrANewImage()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateDocumentPhoto(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            await shell.Run.ExecuteAsync("Perspective");
+            Point detected = GeometryMathHelper.GetEllipseCenter(editor.TopLeft);
+            Canvas.SetLeft(editor.TopLeft, Canvas.GetLeft(editor.TopLeft) + 9);
+            Canvas.SetTop(editor.TopLeft, Canvas.GetTop(editor.TopLeft) + 7);
+            Point adjusted = GeometryMathHelper.GetEllipseCenter(editor.TopLeft);
+
+            await shell.Run.ExecuteAsync("Pan");
+            Assert.IsFalse(editor.HasWorkspaceTransform());
+            await shell.Run.ExecuteAsync("Perspective");
+            AssertPoint(adjusted, GeometryMathHelper.GetEllipseCenter(editor.TopLeft));
+
+            Click(editor.DetectShapeButton);
+            await WaitForUiAsync(() => !editor.ViewModel.IsBusy, "detection");
+            AssertPoint(detected, GeometryMathHelper.GetEllipseCenter(editor.TopLeft));
+
+            Canvas.SetLeft(editor.TopLeft, Canvas.GetLeft(editor.TopLeft) + 9);
+            await shell.Run.ExecuteAsync("RotateClockwise");
+            await SettleAsync(editor);
+            await shell.Run.ExecuteAsync("Perspective");
+            Point rotated = GeometryMathHelper.GetEllipseCenter(editor.TopLeft);
+            Assert.IsTrue(rotated.X >= 0 && rotated.X <= editor.MainImage.ActualWidth &&
+                rotated.Y >= 0 && rotated.Y <= editor.MainImage.ActualHeight,
+                $"A new image revision is outlined afresh, on the image; top-left was {rotated}.");
+        }, AspectRatioItem.CreateCustom("Square", 1, 1));
+    }
+
+    [TestMethod]
+    public void WithNothingDetectedTheCornersStartInsideAWideImage()
+    {
+        using var scratch = new TestDirectory();
+        string path = scratch.File("blank.png");
+        WriteRaster(path, 240, 100, new Drawables(), new MagickColor("#808080"));
+        WithEditor(scratch, path, async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            await shell.Run.ExecuteAsync("Perspective");
+
+            Assert.AreEqual(Visibility.Visible, editor.TransformDetectInfoText.Visibility);
+            Rect image = new(0, 0, editor.MainImage.ActualWidth, editor.MainImage.ActualHeight);
+            foreach (var handle in new[] { editor.TopLeft, editor.TopRight, editor.BottomRight, editor.BottomLeft })
+            {
+                Point center = GeometryMathHelper.GetEllipseCenter(handle);
+                Assert.IsTrue(image.Contains(center), $"{handle.Name} at {center} is outside the {image.Size} image.");
+            }
+        }, AspectRatioItem.CreateCustom("Square", 1, 1));
+    }
+
+    [TestMethod]
+    public void EnterDoesNotApplyTheToolBehindAnOpenDialog()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateDocumentPhoto(scratch), async (shell, tab) =>
+        {
+            var original = tab.Session.Snapshot;
+            await shell.Run.ExecuteAsync("Perspective");
+            await SettleAsync(tab.Surface);
+            Assert.IsTrue(shell.Run.CanExecute("ApplyTool"));
+
+            // Changing the ratio mid-correction opens the picker over the still-armed tool.
+            var choosing = shell.Run.ExecuteAsync("AspectRatio");
+            await SettleAsync(tab.Surface);
+            var dialog = shell.ShellDialogHost.Content as Wpf.Ui.Controls.ContentDialog;
+            Assert.IsNotNull(dialog, "The ratio picker should be open in the shell's dialog host.");
+            Assert.IsFalse(shell.Run.CanExecute("ApplyTool"), "Enter belongs to the dialog while it is open.");
+
+            await RecoveryChoiceDialogTests.PressAsync(RecoveryChoiceDialogTests.TemplateButton(dialog, "CloseButton"));
+            await choosing.WaitAsync(TimeSpan.FromSeconds(5));
+            await SettleAsync(tab.Surface);
+            Assert.IsNull(shell.ShellDialogHost.Content);
+            Assert.IsTrue(tab.Surface.HasWorkspaceTransform(), "Canceling the picker keeps the tool open.");
+            Assert.IsTrue(shell.Run.CanExecute("ApplyTool"));
+            Assert.AreSame(original, tab.Session.Snapshot, "Nothing was applied while the dialog was open.");
+        }, AspectRatioItem.CreateCustom("Square", 1, 1));
+    }
+
+    [TestMethod]
+    public void CropAfterPerspectiveIsRememberedForTheNextDocument()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateDocumentPhoto(scratch), async (shell, tab) =>
+        {
+            await shell.Run.ExecuteAsync("Perspective");
+            Assert.IsTrue(tab.Surface.AlsoCropAndScaleCheckBox.IsChecked == true);
+            tab.Surface.AlsoCropAndScaleCheckBox.IsChecked = false;
+            Assert.IsFalse(new AppSettingsService(scratch.Root).CropAfterPerspective);
+
+            Assert.IsTrue(await shell.OpenAsync(CreateLandmarks(scratch)));
+            var second = shell.DockHost.Active!;
+            Assert.AreNotSame(tab, second);
+            await SettleAsync(second.Surface);
+            await shell.Run.ExecuteAsync("Perspective");
+            Assert.IsFalse(second.Surface.AlsoCropAndScaleCheckBox.IsChecked == true);
+        }, AspectRatioItem.CreateCustom("Square", 1, 1));
     }
 
     [TestMethod]
@@ -845,6 +1003,9 @@ public sealed class WorkspaceImageWorkflowTests
         Assert.IsTrue(button.IsEnabled);
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
+
+    private static Task SettleAsync(FrameworkElement element) =>
+        element.Dispatcher.InvokeAsync(element.UpdateLayout, DispatcherPriority.ApplicationIdle).Task;
 
     private static async Task WaitForUiAsync(Func<bool> ready, string pending)
     {

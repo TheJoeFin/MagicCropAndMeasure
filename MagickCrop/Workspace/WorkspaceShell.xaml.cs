@@ -265,6 +265,8 @@ public partial class WorkspaceShell : FluentWindow
             WorkspaceAction.Save or WorkspaceAction.SaveAs or WorkspaceAction.Export or WorkspaceAction.Close or WorkspaceAction.CloseAll => !target.Session.IsBusy,
             WorkspaceAction.Destination => target.Surface.ViewModel.OpenFolderCommand.CanExecute(null),
             WorkspaceAction.ObjectErase => target.Surface.WorkspaceSupportsObjectErase,
+            // A dialog over the canvas (such as the ratio picker) keeps Enter; the tool behind it must not apply.
+            WorkspaceAction.ApplyTool => ShellDialogHost.Content is null && target.Surface.CanApplyWorkspaceTool,
             _ => true
         };
     }
@@ -653,7 +655,11 @@ public partial class WorkspaceShell : FluentWindow
         bool menuOpen = Keyboard.FocusedElement is MenuItem ||
             CommandMenu.Items.OfType<MenuItem>().Concat(ToolRail.Items.OfType<MenuItem>())
             .Any(item => item.IsSubmenuOpen);
-        WorkspaceAction? action = WorkspaceShortcuts.Find(e.Key, Keyboard.Modifiers, editingInput, menuOpen);
+        WorkspaceAction? action = WorkspaceShortcuts.Find(e.Key, Keyboard.Modifiers, editingInput, menuOpen,
+            Keyboard.FocusedElement is ButtonBase);
+        // Enter only applies a tool that has something to apply; otherwise it keeps its usual meaning.
+        if (action == WorkspaceAction.ApplyTool && !CanExecute(action.ToString()))
+            action = null;
         if (action is { } command)
         {
             e.Handled = true;

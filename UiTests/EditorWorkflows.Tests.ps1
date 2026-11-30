@@ -70,7 +70,55 @@ function Assert-CroppedRaster([string] $Path) {
     finally { $archive.Dispose() }
 }
 
+function Assert-PerspectiveRaster([string] $Path) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $stream = $archive.GetEntry('image.jpg').Open()
+        try {
+            $raster = [Drawing.Bitmap]::new($stream)
+            try {
+                # The 180 x 130 sheet, corrected to the chosen 4:3 ratio and cropped to it.
+                Assert-Near $raster.Width 180 6 'Corrected page width'
+                Assert-Near $raster.Height ($raster.Width * 0.75) 3 'Corrected page height'
+                $landmark = $raster.GetPixel([int]($raster.Width / 2), [int]($raster.Height / 2))
+                if ($landmark.R -lt 235 -or $landmark.G -gt 30 -or $landmark.B -gt 30) {
+                    throw "The corrected page lost the red center landmark: $landmark."
+                }
+                $paper = $raster.GetPixel(8, 8)
+                if ([math]::Min($paper.R, [math]::Min($paper.G, $paper.B)) -lt 235) {
+                    throw "The correction kept the background instead of the page: $paper."
+                }
+                return "$($raster.Width) x $($raster.Height) px"
+            }
+            finally { $raster.Dispose() }
+        }
+        finally { $stream.Dispose() }
+    }
+    finally { $archive.Dispose() }
+}
+
 $cases += @(
+    @{ Suite = 'Transforms'; Name = 'detect-perspective-apply-with-enter'; Run = {
+        param($c)
+        $photo = Join-Path $c.Fixture 'perspective-source.png'
+        New-CropImage $photo
+        $process = Start-Workspace $c @($photo)
+        Wait-Element $c 'WorkspaceStatus' -Contains '320 x 240 px'
+        Select-RailTool $c 'TransformToolsRail' 'PerspectiveRailChoice' 'Perspective'
+        # A new profile has no default ratio, so the picker opens once before the outline is used.
+        Invoke-Element $c 'Classic Landscape 4:3, 4 wide by 3 high'
+        Invoke-Element $c 'PrimaryButton'
+        Wait-Element $c 'PrimaryButton' -Gone
+        # The detected sheet is already outlined and cropping is on, so Enter alone corrects it.
+        Save-Screenshot $c 'perspective-outlined'
+        Assert-Equal ([bool]::Parse((Get-UiProperty $c 'UndoShortcut' 'IsEnabled'))) $false 'Unapplied perspective'
+        Send-Keys $c 'enter'
+        Wait-Element $c 'ApplyTransformButton' -Gone
+        $file = Save-EditorProject $c $process 'perspective.mcm'
+        $dimensions = Assert-PerspectiveRaster $file
+        Wait-Element $c 'WorkspaceStatus' -Contains $dimensions
+    } }
+
     @{ Suite = 'Transforms'; Name = 'detect-crop-apply-and-save'; Run = {
         param($c)
         $photo = Join-Path $c.Fixture 'crop-source.png'

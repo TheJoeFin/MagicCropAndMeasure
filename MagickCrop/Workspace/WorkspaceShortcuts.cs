@@ -4,13 +4,16 @@ namespace MagickCrop.Workspace;
 
 internal static class WorkspaceShortcuts
 {
-    internal static WorkspaceAction? Find(Key key, ModifierKeys modifiers, bool editingText, bool menuOpen)
+    /// <param name="buttonFocused">A focused button keeps Enter, which presses it.</param>
+    internal static WorkspaceAction? Find(Key key, ModifierKeys modifiers, bool editingText, bool menuOpen,
+        bool buttonFocused = false)
     {
         if (editingText || menuOpen)
             return null;
 
         return (modifiers, key) switch
         {
+            (ModifierKeys.None, Key.Enter) => buttonFocused ? null : WorkspaceAction.ApplyTool,
             (ModifierKeys.Control, Key.O) => WorkspaceAction.Open,
             (ModifierKeys.Control, Key.V) => WorkspaceAction.Paste,
             (ModifierKeys.Control, Key.S) => WorkspaceAction.Save,

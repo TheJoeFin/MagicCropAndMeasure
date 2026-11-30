@@ -187,11 +187,11 @@ public partial class EditorSurface
         workspaceOptionTitle.Text = title;
         string? hint = tool.Action switch
         {
-            WorkspaceAction.Distance => "Drag between two points to measure a distance.",
+            WorkspaceAction.Distance => "Drag between two points. Click a label to set its real length.",
             WorkspaceAction.Angle => "Drag the first leg, then click to place the second.",
             WorkspaceAction.Polygon => "Click each vertex; right-click to finish.",
-            WorkspaceAction.Crop => "Drag the corners to frame the crop, then apply.",
-            WorkspaceAction.Perspective => "Align the four corners, choose an output ratio, then apply.",
+            WorkspaceAction.Crop => "Frame the crop, press Enter.",
+            WorkspaceAction.Perspective => "Check corners, press Enter.",
             WorkspaceAction.TriFold => "Place the four corner markers and four fold markers.",
             WorkspaceAction.UnWarp => "Place the corners, then drag the green midpoint handles to match the curved edges.",
             WorkspaceAction.EdgeCorrection => "Click near a wavy edge to add points that snap to the edge.",
@@ -248,11 +248,19 @@ public partial class EditorSurface
         return button;
     }
 
-    private static Button Apply(Button button) =>
-        CompactButton(button, SymbolRegular.Checkmark24, button.ToolTip as string ?? "Apply", "Apply", primary: true);
+    private static Button Apply(Button button) => WithKey(
+        CompactButton(button, SymbolRegular.Checkmark24, button.ToolTip as string ?? "Apply", "Apply", primary: true), "Enter");
 
-    private static Button Cancel(Button button) =>
-        CompactButton(button, SymbolRegular.Dismiss24, button.ToolTip as string ?? "Cancel");
+    private static Button Cancel(Button button) => WithKey(
+        CompactButton(button, SymbolRegular.Dismiss24, button.ToolTip as string ?? "Cancel"), "Esc");
+
+    // The tooltip advertises the key; the accessible name stays the action and the key is exposed separately.
+    private static Button WithKey(Button button, string key)
+    {
+        AutomationProperties.SetAcceleratorKey(button, key);
+        button.ToolTip = $"{button.ToolTip} ({key})";
+        return button;
+    }
 
     private static Control CompactInput(Control control, double width, string label)
     {

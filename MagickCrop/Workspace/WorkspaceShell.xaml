@@ -53,6 +53,7 @@
                             <MenuItem Header="_Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
                             <MenuItem Header="_Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
                             <MenuItem Header="Aspect ratio..." Icon="{ui:SymbolIcon RatioOneToOne24}" Command="{Binding Run}" CommandParameter="AspectRatio" />
+                            <MenuItem Header="Apply active tool" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding Run}" CommandParameter="ApplyTool" InputGestureText="Enter" />
                             <MenuItem Header="Reset to original..." Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding Run}" CommandParameter="ResetImage" />
                         </MenuItem>
                         <MenuItem Header="_Image" Style="{StaticResource WorkspaceMenuHeading}">
@@ -170,7 +171,7 @@
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Crop24" FontSize="18" /></MenuItem.Icon>
                         <MenuItem Header="Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" ToolTip="Crop (C)" />
                         <MenuItem AutomationProperties.AutomationId="ResizeRailChoice" Header="Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
-                        <MenuItem Header="Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
+                        <MenuItem AutomationProperties.AutomationId="PerspectiveRailChoice" Header="Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
                         <MenuItem AutomationProperties.AutomationId="PreciseRotateRailChoice" Header="Precise rotation" Icon="{ui:SymbolIcon ArrowRotateClockwise24}" Command="{Binding Run}" CommandParameter="PreciseRotate" />
                         <Separator />
                         <MenuItem Header="Tri-fold" Icon="{ui:SymbolIcon ColumnTriple24}" Command="{Binding Run}" CommandParameter="TriFold" />

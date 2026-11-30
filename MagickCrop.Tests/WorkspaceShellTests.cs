@@ -117,6 +117,16 @@ public sealed class WorkspaceShellTests
         Assert.AreEqual(expected, WorkspaceShortcuts.Find(key, modifiers, typing, menuOpen));
 
     [TestMethod]
+    [DataRow(ModifierKeys.None, false, false, false, WorkspaceAction.ApplyTool)]
+    [DataRow(ModifierKeys.None, true, false, false, null)]
+    [DataRow(ModifierKeys.None, false, true, false, null)]
+    [DataRow(ModifierKeys.None, false, false, true, null)]
+    [DataRow(ModifierKeys.Shift, false, false, false, null)]
+    public void EnterAppliesTheToolUnlessTypingInAMenuOrOnAButton(ModifierKeys modifiers, bool typing, bool menuOpen,
+        bool buttonFocused, WorkspaceAction? expected) =>
+        Assert.AreEqual(expected, WorkspaceShortcuts.Find(Key.Enter, modifiers, typing, menuOpen, buttonFocused));
+
+    [TestMethod]
     public void CompactChromeFitsMinimumWidthAndRailTracksTheActiveDocument()
     {
         WpfTestDispatcher.Run(async () =>

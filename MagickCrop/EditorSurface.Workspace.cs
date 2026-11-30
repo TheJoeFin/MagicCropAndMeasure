@@ -150,8 +150,38 @@ public partial class EditorSurface
         element.Resources.MergedDictionaries.Add(Resources);
     }
 
+    // The Apply button of the transform or image tool that is open, whatever canvas tool is also active.
+    private ButtonBase? WorkspaceApplyButton =>
+        (ActiveTransformTool != CanvasTool.None ? ActiveTransformTool : ActiveImageTool) switch
+        {
+            CanvasTool.Crop => ApplyCropButton,
+            CanvasTool.Perspective => ApplyTransformButton,
+            CanvasTool.Resize => ApplyResizeButton,
+            CanvasTool.TriFold => ApplyTriFoldButton,
+            CanvasTool.UnWarp => ApplyUnWarpButton,
+            CanvasTool.EdgeCorrection => ApplyEdgeCorrectionButton,
+            CanvasTool.GridStraighten => ApplyGridStraightenButton,
+            CanvasTool.PreciseRotate => ApplyRotationButton,
+            CanvasTool.ObjectErase => ApplyObjectEraseButton,
+            CanvasTool.Threshold => ApplyThresholdButton,
+            _ => null
+        };
+
+    /// <summary>Whether Enter has a visible, enabled Apply to press.</summary>
+    internal bool CanApplyWorkspaceTool => !ViewModel.IsBusy && !HasOpenEditorDialog &&
+        WorkspaceApplyButton is { IsEnabled: true, IsVisible: true };
+
+    /// <summary>A dialog shown in the editor's own host covers the canvas and owns the keyboard.</summary>
+    internal bool HasOpenEditorDialog => Presenter.Content is not null;
+
     internal async Task RunEditorActionAsync(WorkspaceAction action, object source)
     {
+        if (action == WorkspaceAction.ApplyTool)
+        {
+            if (CanApplyWorkspaceTool)
+                WorkspaceApplyButton!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            return;
+        }
         if (await TryRunWorkspaceImageActionAsync(action))
             return;
         if (await TryRunWorkspaceMarkupActionAsync(action))

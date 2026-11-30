@@ -76,7 +76,7 @@ public sealed class RecoveryChoiceDialogTests
     /// Finds a dialog button by its template name, which is also its automation ID. WPF-UI renders
     /// the footer outside the dialog's own subtree, so search the whole window.
     /// </summary>
-    private static System.Windows.Controls.Button TemplateButton(Visual dialog, string name)
+    internal static System.Windows.Controls.Button TemplateButton(Visual dialog, string name)
     {
         var root = PresentationSource.FromVisual(dialog)?.RootVisual ?? dialog;
         var pending = new Queue<DependencyObject>([root]);
@@ -95,7 +95,7 @@ public sealed class RecoveryChoiceDialogTests
     }
 
     /// <summary>Presses the button the way UI Automation does, which runs its command.</summary>
-    private static async Task PressAsync(System.Windows.Controls.Button button)
+    internal static async Task PressAsync(System.Windows.Controls.Button button)
     {
         var invoke = (IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke);
         invoke.Invoke();

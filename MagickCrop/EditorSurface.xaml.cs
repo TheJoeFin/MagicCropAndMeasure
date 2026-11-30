@@ -319,6 +319,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
 
         InitializeAspectRatioSelection();
+        AlsoCropAndScaleCheckBox.IsChecked = this.appSettings.CropAfterPerspective;
+        AlsoCropAndScaleCheckBox.Checked += AlsoCropAndScaleCheckBox_Changed;
+        AlsoCropAndScaleCheckBox.Unchecked += AlsoCropAndScaleCheckBox_Changed;
 
         if (!isolated)
             InitializeProjectManager();
@@ -1088,6 +1091,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
         ImageGrid.Height = double.NaN;
 
         MainImage.Source = image.ToBitmapSource();
+        // Bestfit and the optional crop both change the raster size; the status bar and resize read this.
+        ViewModel.ActualImageSize = new Size(image.Width, image.Height);
 
         // Adjust cropping rectangle position if it was visible before distortion correction
         if (cropRectangleVisible)
@@ -1144,6 +1149,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         SetUiForCompletedTask();
         HideTransformControls();
+        // The corrected page usually has a new shape; show all of it rather than the old viewport.
+        CenterAndZoomToFit();
     }
 
 
@@ -3197,6 +3204,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         SetUiForCompletedTask();
 
         HideCroppingControls();
+        CenterAndZoomToFit();
     }
 
     private void CancelCrop_Click(object sender, RoutedEventArgs e)
@@ -3322,13 +3330,50 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private async void PerspectiveCorrectionMenuItem_Click(object sender, RoutedEventArgs e) => await BeginPerspectiveAsync(sender);
 
+    // The working image the perspective outline was last placed for.
+    private string? perspectiveOutlineImagePath;
+
+    private void AlsoCropAndScaleCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        bool crop = AlsoCropAndScaleCheckBox.IsChecked == true;
+        if (appSettings.CropAfterPerspective == crop)
+            return;
+        appSettings.CropAfterPerspective = crop;
+        appSettings.Save();
+    }
+
     private async Task BeginPerspectiveAsync(object source)
     {
         ShowTransformControls();
-        await RunTransformDetectionAsync();
+        // Outline the best detection the first time the tool opens on this image revision. Opening it
+        // again on the same image keeps the corners where the user left them.
+        bool placeOutline = perspectiveOutlineImagePath != ViewModel.ImagePath;
+        perspectiveOutlineImagePath = ViewModel.ImagePath;
+        await RunTransformDetectionAsync(placeOutline);
 
         if (selectedAspectRatio is null)
             await ChooseAspectRatioAsync(source);
+    }
+
+    /// <summary>
+    /// Puts the perspective corners just inside the image, for when nothing was detected. The XAML
+    /// defaults assume a 4:3 image and leave the lower corners off a wider one.
+    /// </summary>
+    private void PlacePerspectiveCornersInsideImage()
+    {
+        double width = MainImage.ActualWidth;
+        double height = MainImage.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        double insetX = width * 0.1;
+        double insetY = height * 0.1;
+        Point[] corners =
+        [
+            new(insetX, insetY), new(width - insetX, insetY),
+            new(width - insetX, height - insetY), new(insetX, height - insetY)
+        ];
+        PositionCornerMarkers(new QuadrilateralDetector.DetectedQuadrilateral(corners, 0, 0));
     }
 
     private void CancelTransformButton_Click(object sender, RoutedEventArgs e)
@@ -3349,6 +3394,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
         geometryTool = CanvasTool.Perspective;
         TransformButtonPanel.Visibility = Visibility.Visible;
         ApplyTransformButton.IsEnabled = selectedAspectRatio is not null;
+        // Another tab may have changed the remembered choice since this one last showed it.
+        AlsoCropAndScaleCheckBox.IsChecked = appSettings.CropAfterPerspective;
 
         foreach (UIElement element in _polygonElements)
             element.Visibility = Visibility.Visible;
@@ -4568,15 +4615,24 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private async void DetectShapeButton_Click(object sender, RoutedEventArgs e)
     {
-        await RunTransformDetectionAsync();
+        // An explicit request to detect moves the corners onto the best result.
+        await RunTransformDetectionAsync(placeOutline: true);
     }
 
-    private async Task RunTransformDetectionAsync()
+    /// <param name="placeOutline">
+    /// Move the corners onto the best-ranked candidate, or just inside the image when nothing is found.
+    /// The other candidates stay listed so a different one can still be chosen.
+    /// </param>
+    private async Task RunTransformDetectionAsync(bool placeOutline = false)
     {
         TransformDetectInfoText.Visibility = Visibility.Collapsed;
 
         if (string.IsNullOrEmpty(ViewModel.ImagePath) || !File.Exists(ViewModel.ImagePath))
+        {
+            if (placeOutline)
+                PlacePerspectiveCornersInsideImage();
             return;
+        }
 
         ViewModel.BusyMessage = "Detecting edges";
         ViewModel.IsBusy = true;
@@ -4600,6 +4656,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
             {
                 TransformDetectInfoText.Text = "No shapes detected. Position the corner markers manually.";
                 TransformDetectInfoText.Visibility = Visibility.Visible;
+                if (placeOutline)
+                    PlacePerspectiveCornersInsideImage();
             }
             else
             {
@@ -4609,12 +4667,18 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 QuadrilateralSelectorControl.QuadrilateralHoverEnter += QuadrilateralSelector_HoverEnter;
                 QuadrilateralSelectorControl.QuadrilateralHoverExit += QuadrilateralSelector_HoverExit;
                 ShowQuadrilateralSelector();
+                // Not routed through the Selected handler: that hides the list, and with it the way to
+                // choose another candidate.
+                if (placeOutline)
+                    PositionCornerMarkers(scaledQuads[0]);
             }
         }
         catch (Exception ex)
         {
             TransformDetectInfoText.Text = $"Detection failed: {ex.Message}";
             TransformDetectInfoText.Visibility = Visibility.Visible;
+            if (placeOutline)
+                PlacePerspectiveCornersInsideImage();
         }
         finally
         {
