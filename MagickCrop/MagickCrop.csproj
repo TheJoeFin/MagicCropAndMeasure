@@ -6,6 +6,8 @@
     <RootNamespace>MagickCrop</RootNamespace>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
+    <!-- The WinRT XAML AOT rule does not apply to these WPF bindings. -->
+    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Iconv3.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

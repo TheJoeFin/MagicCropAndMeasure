@@ -18,7 +18,6 @@ public partial class AngleMeasurementControl : UserControl
     private Point clickedPoint;
 
     public event MouseButtonEventHandler? MeasurementPointMouseDown;
-    public event MouseEventHandler? MeasurementPointMouseMove;
     public delegate void RemoveControlRequestedEventHandler(object sender, EventArgs e);
     public event RemoveControlRequestedEventHandler? RemoveControlRequested;
 

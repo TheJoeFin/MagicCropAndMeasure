@@ -16,7 +16,6 @@ public partial class DistanceMeasurementControl : UserControl
     private Point clickedPoint;
 
     public event MouseButtonEventHandler? MeasurementPointMouseDown;
-    public event MouseEventHandler? MeasurementPointMouseMove;
     // New event for real world length setting
     public delegate void SetRealWorldLengthRequestedEventHandler(object sender, double pixelDistance);
     public event SetRealWorldLengthRequestedEventHandler? SetRealWorldLengthRequested;

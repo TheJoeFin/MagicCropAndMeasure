@@ -8,45 +8,37 @@ Magick Crop & Measure is a WPF desktop app (Windows 10+) that corrects perspecti
 
 ## Build Commands
 
-```bash
-# Build the solution (from repo root)
-dotnet build MagickCrop.sln
-
-# Build a specific platform (arm64, x64, x86)
-dotnet build MagickCrop/MagickCrop.csproj -p:Platform=x64
-
-# Run (requires Windows with .NET 10)
-dotnet run --project MagickCrop/MagickCrop.csproj
-
-# Run tests
-dotnet test MagickCrop.Tests/
-
-# Publish self-contained for x64
-dotnet publish MagickCrop/MagickCrop.csproj -r win-x64 --self-contained -o bld/x64/MagickCrop-Self-Contained
+```powershell
+dotnet build .\MagickCrop\MagickCrop.csproj -c Release -p:Platform=x64
+dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=x64
+dotnet publish .\MagickCrop\MagickCrop.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained -o .\bld\x64\MagickCrop-Self-Contained
 ```
 
-The MSIX packaging project (`MagickCrop-Package/MagickCrop-Package.wapproj`) is used for Store submissions and requires Visual Studio.
+Use `-p:Platform=ARM64` and `-r win-arm64` on Windows ARM64. The app and MSTest projects target .NET 10 for Windows. WPF component tests use `WpfTestDispatcher` and, where required, a hidden `HwndSource`; the v1 fixtures are copied beside the test output. Desktop and installed-build checks are separate: see [v2 desktop test plan](docs/v2/review-fixes-test-plan.md). The MSIX packaging project (`MagickCrop-Package\MagickCrop-Package.wapproj`) requires Visual Studio packaging tools.
 
 ## Architecture
 
 ### Key Namespaces
 
-- `MagickCrop` — root namespace; `MainWindow.xaml.cs` and `MainWindow.QuadrilateralHover.cs` are partial classes for the main window
+- `MagickCrop` — shared `EditorSurface.*` partials and the thin legacy `MainWindow` host
+- `MagickCrop.Workspace` — `WorkspaceShell` hosts one editor per document; `WorkspaceDockHost` owns the AvalonDock bridge and pane-only layout
 - `MagickCrop.ViewModels` — `MainWindowViewModel` (CommunityToolkit.Mvvm `ObservableObject`) + `IMainWindowView` interface
 - `MagickCrop.Helpers` — stateless static helpers for image processing operations
 - `MagickCrop.Controls` — WPF `UserControl` subclasses for measurement overlays and interactive controls
 - `MagickCrop.Models` — DTOs, `UndoRedo` stack, `AspectRatio`, `DraggingMode` enum
 - `MagickCrop.Models.MeasurementControls` — serializable DTOs for each measurement type
-- `MagickCrop.Services` — `RecentProjectsManager` (JSON-backed project persistence in `%LocalAppData%\MagickCrop`)
+- `MagickCrop.Services` — `EditorDocumentSession` (snapshots, history and scratch lifetime), `WorkspaceDocuments` (path identity, Save As and close coordination), `WorkspaceStorage` (layout, recents and recovery), and the legacy `RecentProjectsManager`
 - `MagickCrop.Behaviors` — `PinchZoomBehavior` attached property
 
 ### View / ViewModel Split
 
-`MainWindow` implements `IMainWindowView`, which exposes just the properties the ViewModel needs (image source, busy state, local-adjustment region). `MainWindowViewModel` holds all commands (CommunityToolkit source-generated `[RelayCommand]`) and observable state. UI-only logic (dragging handles, polygon rendering) stays in the code-behind.
+`EditorSurface` implements `IMainWindowView` and owns canvas tool state, gestures, and overlay rendering. `MainWindowViewModel` owns image commands and observable state. Both shells share the editor. The workspace routes actions to the active editor; the legacy tab controls adapt to the same editor methods.
+
+The workspace is default. `--legacy-workspace` selects the legacy window and overrides `--workspace-preview`; `MAGICKCROP_WORKSPACE_PREVIEW=0` opts out unless `--workspace-preview` is supplied. Workspace launches forward existing file arguments and supported Share payloads to the running workspace for the same Windows user and session. Legacy launches do not forward.
 
 ### Image Processing Pipeline
 
-All image mutations write to a **temp file** on disk and reload from it. Undo/redo (`UndoRedo` + `MagickImageUndoRedoItem`) stores before/after file paths and reloads from disk on undo/redo — there is no in-memory image stack.
+Image mutations write to scratch files. The workspace uses lossless PNG for working edits and caps undo history at 100 snapshots per document. It retains files needed by snapshots, in-flight operations, or Reset to Original. Measurement-only history reuses the decoded image. The legacy shell still uses `UndoRedo` and `MagickImageUndoRedoItem`.
 
 Key helpers:
 - `QuadrilateralDetector` — Emgu.CV-based contour detection, returns `DetectedQuadrilateral` with confidence score
@@ -61,8 +53,8 @@ Each measurement type (Distance, Angle, Rectangle, Polygon, Circle, VerticalLine
 
 ### Project Persistence
 
-`RecentProjectsManager` saves projects as JSON files (including measurement state as `MagickCropMeasurementPackage`) with thumbnails under `%LocalAppData%\MagickCrop\Projects`. An auto-save timer fires every 5 seconds when a project is open.
+`.mcm` files are ZIP archives with metadata, measurements and an `image.jpg` member. The workspace writes JPEG when saving an archive; the live image retains alpha until it is reopened from the archive. `WorkspaceStorage` keeps layout, thumbnail recents, and crash recovery under `%LocalAppData%\MagickCrop\Workspace`. Recovery copies are not explicit saves. Legacy `RecentProjectsManager` data stays under `%LocalAppData%\MagickCrop` and is not deleted by workspace recovery cleanup.
 
 ### UI Framework
 
-Uses **WPF-UI** (`Wpf.Ui`) for `FluentWindow`, theming, and Fluent controls. `MainWindow` extends `FluentWindow`. Theme follows system (light/dark) via `ApplicationThemeManager`.
+Both hosts use WPF-UI `FluentWindow`. The workspace applies the system theme before showing the window and uses AvalonDock Arc Light/Dark or stock styling in High Contrast. The legacy host retains its dark startup theme.
