@@ -189,6 +189,8 @@ public partial class EditorSurface
 
     private MagickCropMeasurementPackage BuildWorkspacePackage()
     {
+        // A new image only dirties its own measure until layout runs, so the grid would report the old size.
+        ImageGrid.InvalidateMeasure();
         ImageGrid.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var metadata = documentMetadata ?? throw new InvalidOperationException("The document metadata has not loaded.");
         return BuildCurrentPackage(new PackageMetadata

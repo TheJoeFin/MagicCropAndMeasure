@@ -4,6 +4,7 @@ using MagickCrop.Helpers;
 using MagickCrop.Models;
 using MagickCrop.Models.MeasurementControls;
 using MagickCrop.Services;
+using MagickCrop.ViewModels;
 using MagickCrop.Workspace;
 using System.IO;
 using System.Windows;
@@ -203,6 +204,52 @@ public sealed class WorkspaceImageWorkflowTests
             Assert.AreSame(original, tab.Session.Snapshot);
             await shell.Run.ExecuteAsync("Redo");
             Assert.AreSame(edited, tab.Session.Snapshot);
+        });
+    }
+
+    [TestMethod]
+    public void AFlushBeforeLayoutSettlesStillRecordsExactlyOneEdit()
+    {
+        using var scratch = new TestDirectory();
+        string path = scratch.File("wide.png");
+        WriteRaster(path, 160, 128, new Drawables()
+            .FillColor(MagickColors.Red).Rectangle(72, 42, 88, 52));
+        WithEditor(scratch, path, async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var original = tab.Session.Snapshot;
+            await shell.Run.ExecuteAsync("UnWarp");
+            editor.LocalUnWarpCheckBox.IsChecked = false;
+            double scale = editor.MainImage.ActualWidth / 160;
+            PlaceHandle(editor.TopLeft, 20, 20, scale);
+            PlaceHandle(editor.TopRight, 140, 20, scale);
+            PlaceHandle(editor.BottomLeft, 20, 100, scale);
+            PlaceHandle(editor.BottomRight, 140, 100, scale);
+            PlaceHandle(editor.UnWarpMidTop, 80, 20, scale);
+            PlaceHandle(editor.UnWarpMidRight, 140, 60, scale);
+            PlaceHandle(editor.UnWarpMidBottom, 80, 100, scale);
+            PlaceHandle(editor.UnWarpMidLeft, 20, 60, scale);
+
+            // Flush as soon as the edit stops being busy, before WPF can lay out the new image.
+            EditorDocumentSnapshot? early = null;
+            editor.ViewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainWindowViewModel.IsBusy) && !editor.ViewModel.IsBusy && early is null)
+                {
+                    editor.FlushDocumentEdits();
+                    early = tab.Session.Snapshot;
+                }
+            };
+            Click(editor.ApplyUnWarpButton);
+            await WaitForEditAsync(tab, original);
+            await editor.Dispatcher.InvokeAsync(editor.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            editor.FlushDocumentEdits();
+
+            Assert.IsNotNull(early);
+            Assert.AreNotSame(original, early);
+            Assert.AreSame(early, tab.Session.Snapshot, "Layout after the edit must not add a second history entry.");
+            await shell.Run.ExecuteAsync("Undo");
+            Assert.AreSame(original, tab.Session.Snapshot);
         });
     }
 
