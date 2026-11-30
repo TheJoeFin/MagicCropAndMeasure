@@ -64,7 +64,7 @@ public partial class WorkspaceShell
             var selected = result switch
             {
                 ContentDialogResult.Primary => entries,
-                ContentDialogResult.Secondary => await ChooseRecoveriesAsync(entries),
+                ContentDialogResult.Secondary => await RecoveryChoiceDialog.ChooseAsync(ShellDialogHost, entries),
                 _ => []
             };
             foreach (var entry in selected)
@@ -74,28 +74,5 @@ public partial class WorkspaceShell
         {
             Report($"Could not check for recovered documents: {ex.Message}", InfoBarSeverity.Warning);
         }
-    }
-
-    private async Task<IReadOnlyList<WorkspaceRecovery>> ChooseRecoveriesAsync(IReadOnlyList<WorkspaceRecovery> entries)
-    {
-        var choices = new ListBox
-        {
-            ItemsSource = entries,
-            DisplayMemberPath = nameof(WorkspaceRecovery.Name),
-            SelectionMode = SelectionMode.Multiple,
-            MinWidth = 250,
-            MaxHeight = 320
-        };
-        var dialog = new ContentDialog(ShellDialogHost)
-        {
-            Title = "Choose documents to restore",
-            Content = choices,
-            PrimaryButtonText = "Restore selected",
-            IsPrimaryButtonEnabled = false,
-            CloseButtonText = "Cancel"
-        };
-        choices.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = choices.SelectedItems.Count != 0;
-        return await dialog.ShowAsync() == ContentDialogResult.Primary
-            ? choices.SelectedItems.Cast<WorkspaceRecovery>().ToArray() : [];
     }
 }

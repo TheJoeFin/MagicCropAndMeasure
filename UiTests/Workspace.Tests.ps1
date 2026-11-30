@@ -422,7 +422,9 @@ $cases = @(
         Invoke-Element $c 'SecondaryButton'
         Wait-Element $c 'Choose documents to restore' -Type Text
         Wait-Element $c 'PrimaryButton' -Contains 'Restore selected'
-        Assert-Equal ([bool]::Parse((Get-UiProperty $c 'PrimaryButton' 'IsEnabled'))) $false 'Restore requires a selection'
+        Invoke-Element $c 'PrimaryButton'
+        Wait-Element $c 'Select at least one document to restore, or choose Cancel.' -Type Text
+        Wait-Element $c 'Choose documents to restore' -Type Text
         $null = Invoke-Ui $c click 'calibration-source.png' --type ListItem
         Invoke-Element $c 'PrimaryButton'
         Wait-Element $c 'WorkspaceStatus' -Contains '640 x 360 px'
