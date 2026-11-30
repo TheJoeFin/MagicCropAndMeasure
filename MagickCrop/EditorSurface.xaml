@@ -841,7 +841,7 @@
                                         Header="Tri-Fold Correction"
                                         ToolTip="Correct a tri-folded paper using 8 control points">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Foreground="#FF8C00" Symbol="DocumentSplitHint24" />
+                                            <wpfui:SymbolIcon Foreground="#FF8C00" Symbol="ColumnTriple24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -850,7 +850,7 @@
                                         Header="Un-Warp"
                                         ToolTip="Remove barrel or curved-edge distortion using corner and edge midpoint markers">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Foreground="#00CC88" Symbol="BorderAll24" />
+                                            <c:AppIcon Foreground="#00CC88" Kind="UnWarp" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -859,7 +859,7 @@
                                         Header="Edge Correction"
                                         ToolTip="Straighten wavy edges by placing points along the document boundary">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Foreground="#CC6600" Symbol="Square24" />
+                                            <c:AppIcon Foreground="#CC6600" Kind="EdgeCorrection" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -868,7 +868,7 @@
                                         Header="Grid Straighten"
                                         ToolTip="Straighten a skewed image by aligning a draggable grid to image features">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Foreground="#9966FF" Symbol="Grid24" />
+                                            <wpfui:SymbolIcon Foreground="#9966FF" Symbol="Table24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                 </StackPanel>
@@ -968,7 +968,7 @@
                                         Header="Grayscale"
                                         ToolTip="Convert image to grayscale">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Symbol="Color24" />
+                                            <wpfui:SymbolIcon Symbol="PhotoFilter24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -986,7 +986,7 @@
                                         Header="Auto White Balance"
                                         ToolTip="Balance colors automatically">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Symbol="Whiteboard24" />
+                                            <wpfui:SymbolIcon Symbol="Temperature24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <GroupBox
@@ -1067,7 +1067,7 @@
                                         Header="Find Edges"
                                         ToolTip="Detect edges in image">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Symbol="Triangle24" />
+                                            <wpfui:SymbolIcon Symbol="ImageSearch24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -1085,7 +1085,7 @@
                                         Header="Lens Correction"
                                         ToolTip="Correct barrel or pincushion lens distortion">
                                         <MenuItem.Icon>
-                                            <wpfui:SymbolIcon Symbol="Camera24" />
+                                            <wpfui:SymbolIcon Symbol="Scan24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <Separator x:Name="ObjectEraseSeparator" Visibility="Collapsed" />
@@ -1136,7 +1136,7 @@
                                                 Unchecked="ToolSelector_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="DataPie24" />
+                                                        <c:AppIcon Margin="0,0,8,0" Kind="Angle" />
                                                         <TextBlock VerticalAlignment="Center" Text="Add Angle" />
                                                     </StackPanel>
                                                 </ToggleButton.Content>
@@ -1282,7 +1282,7 @@
                                                 Unchecked="ToolSelector_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="Connector24" />
+                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="DataLine24" />
                                                         <TextBlock VerticalAlignment="Center" Text="Connect Points" />
                                                     </StackPanel>
                                                 </ToggleButton.Content>
@@ -1298,7 +1298,7 @@
                                                 Unchecked="ToolSelector_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="TargetAdd24" />
+                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="PointScan24" />
                                                         <TextBlock VerticalAlignment="Center" Text="Find Edge Point" />
                                                     </StackPanel>
                                                 </ToggleButton.Content>
@@ -1314,7 +1314,7 @@
                                                 Unchecked="ToolSelector_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="TableCellsMerge24" />
+                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="ShapeUnion24" />
                                                         <TextBlock VerticalAlignment="Center" Text="Select Shapes" />
                                                     </StackPanel>
                                                 </ToggleButton.Content>
@@ -1407,7 +1407,7 @@
                                             Content="Set Image Scale"
                                             ToolTip="Set scale from the full image width or height">
                                             <wpfui:Button.Icon>
-                                                <wpfui:SymbolIcon Symbol="ScaleFill24" />
+                                                <wpfui:SymbolIcon Symbol="AutoFitWidth24" />
                                             </wpfui:Button.Icon>
                                         </wpfui:Button>
 
@@ -1853,7 +1853,7 @@
                         Content="Detect Shape"
                         ToolTip="Automatically detect a shape in the image and set the crop area">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="ShapeIntersect24" />
+                            <wpfui:SymbolIcon Symbol="ScanObject24" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <TextBlock
@@ -1959,7 +1959,7 @@
                         Content="Detect Shape"
                         ToolTip="Automatically detect quadrilaterals in the image">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="ShapeIntersect24" />
+                            <wpfui:SymbolIcon Symbol="ScanObject24" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <TextBlock
@@ -2031,7 +2031,7 @@
                                 Unchecked="ToolSelector_Unchecked">
                                 <ToggleButton.Content>
                                     <StackPanel Orientation="Horizontal">
-                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="Connector24" />
+                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="DataLine24" />
                                         <TextBlock VerticalAlignment="Center" Text="Connect Points" />
                                     </StackPanel>
                                 </ToggleButton.Content>
@@ -2047,7 +2047,7 @@
                                 Unchecked="ToolSelector_Unchecked">
                                 <ToggleButton.Content>
                                     <StackPanel Orientation="Horizontal">
-                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="TargetAdd24" />
+                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="PointScan24" />
                                         <TextBlock VerticalAlignment="Center" Text="Find Edge Point" />
                                     </StackPanel>
                                 </ToggleButton.Content>
@@ -2133,7 +2133,7 @@
                         Foreground="White"
                         ToolTip="Apply the tri-fold perspective correction">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="DocumentSplitHint24" />
+                            <wpfui:SymbolIcon Symbol="ColumnTriple24" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <wpfui:Button
@@ -2174,7 +2174,7 @@
                         Content="Detect Shape"
                         ToolTip="Automatically detect a quadrilateral and set corner markers">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="ShapeIntersect24" />
+                            <wpfui:SymbolIcon Symbol="ScanObject24" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <TextBlock
@@ -2210,7 +2210,7 @@
                             Foreground="White"
                             ToolTip="Straighten the selected curved region">
                             <wpfui:Button.Icon>
-                                <wpfui:SymbolIcon Symbol="BorderAll24" />
+                                <c:AppIcon Kind="UnWarp" />
                             </wpfui:Button.Icon>
                         </wpfui:Button>
                         <wpfui:Button
@@ -2284,7 +2284,7 @@
                         Foreground="White"
                         ToolTip="Straighten the wavy edges using the placed points">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="Square24" />
+                            <c:AppIcon Kind="EdgeCorrection" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <wpfui:Button
@@ -2367,7 +2367,7 @@
                         Foreground="White"
                         ToolTip="Straighten the image using the adjusted grid">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="Grid24" />
+                            <wpfui:SymbolIcon Symbol="Table24" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <wpfui:Button
@@ -2623,7 +2623,7 @@
                         Content="Save Package..."
                         ToolTip="Save image with measurements as a .mcm package">
                         <wpfui:Button.Icon>
-                            <wpfui:SymbolIcon Symbol="SaveCopy24" />
+                            <wpfui:SymbolIcon Symbol="SaveEdit24" />
                         </wpfui:Button.Icon>
                     </wpfui:Button>
                     <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">

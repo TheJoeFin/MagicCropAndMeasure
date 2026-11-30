@@ -178,8 +178,21 @@ public sealed class WorkspaceShellTests
                 Assert.AreSame(shell.Run, primary.Command);
                 Assert.AreEqual("Angle", primary.CommandParameter);
                 var toolIcons = Leaves(shell.ToolRail.Items.OfType<MenuItem>())
-                    .Select(item => ((Wpf.Ui.Controls.SymbolIcon)item.Icon).Symbol).ToArray();
+                    .Select(item => IconIdentity(item.Icon)).ToArray();
                 Assert.HasCount(toolIcons.Length, toolIcons.Distinct());
+
+                // The rail copies the active choice's icon, whether it is a filled glyph or a drawn one.
+                var pickers = Tool("Pickers and regions");
+                await shell.Run.ExecuteAsync("BlackPicker");
+                await LayoutAsync();
+                Assert.AreEqual("Eyedropper24 filled", IconIdentity(pickers.Icon));
+                await shell.Run.ExecuteAsync("Rectangle");
+                await LayoutAsync();
+                Assert.AreEqual("RectangleLandscape24", IconIdentity(shapes.Icon));
+                await shell.Run.ExecuteAsync("Angle");
+                await LayoutAsync();
+                Assert.AreEqual("drawn Angle", IconIdentity(shapes.Icon));
+                Assert.AreNotSame(angle.Icon, shapes.Icon);
                 Assert.IsFalse(pan.IsChecked);
                 Assert.IsTrue(await shell.OpenAsync(Path.Combine(fixtures, "legacy-defaults.mcm")));
                 Assert.IsTrue(pan.IsChecked);
@@ -211,6 +224,13 @@ public sealed class WorkspaceShellTests
             }
 
             MenuItem Tool(string name) => shell.ToolRail.Items.OfType<MenuItem>().Single(item => Equals(item.Header, name));
+
+            static string IconIdentity(object icon) => icon switch
+            {
+                Wpf.Ui.Controls.SymbolIcon symbol => symbol.Filled ? $"{symbol.Symbol} filled" : $"{symbol.Symbol}",
+                MagickCrop.Controls.AppIcon drawn => $"drawn {drawn.Kind}",
+                _ => throw new AssertFailedException($"Unexpected rail icon {icon}.")
+            };
 
             void AssertShortcutsFit()
             {

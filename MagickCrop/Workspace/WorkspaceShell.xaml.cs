@@ -1,6 +1,7 @@
 using AvalonDock.Themes;
 using CommunityToolkit.Mvvm.Input;
 using ImageMagick;
+using MagickCrop.Controls;
 using MagickCrop.Helpers;
 using MagickCrop.Services;
 using Microsoft.Win32;
@@ -554,12 +555,21 @@ public partial class WorkspaceShell : FluentWindow
             if (Equals(primary.CommandParameter, previous))
                 continue;
             WorkspaceRail.SetPrimaryAction(item, (string)primary.CommandParameter);
-            if (primary.Icon is Wpf.Ui.Controls.SymbolIcon icon)
-                item.Icon = new Wpf.Ui.Controls.SymbolIcon(icon.Symbol) { FontSize = 18 };
+            if (CreateRailIcon(primary.Icon) is { } icon)
+                item.Icon = icon;
             item.ToolTip = primary.ToolTip ?? primary.Header;
             AutomationProperties.SetName(item, $"{item.Header}, more choices");
         }
     }
+
+    // An element can only sit in one place, so the rail shows its own copy of the choice's icon.
+    private static Wpf.Ui.Controls.IconElement? CreateRailIcon(object? source) => source switch
+    {
+        Wpf.Ui.Controls.SymbolIcon symbol =>
+            new Wpf.Ui.Controls.SymbolIcon(symbol.Symbol) { FontSize = 18, Filled = symbol.Filled },
+        AppIcon drawn => new AppIcon { Kind = drawn.Kind, FontSize = 18 },
+        _ => null
+    };
 
     private void SaveLayout(bool explicitCommand)
     {

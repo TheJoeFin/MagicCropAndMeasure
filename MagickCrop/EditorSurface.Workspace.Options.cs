@@ -1,3 +1,4 @@
+using MagickCrop.Controls;
 using MagickCrop.Workspace;
 using System.Windows;
 using System.Windows.Automation;
@@ -121,7 +122,7 @@ public partial class EditorSurface
         AddGroup(options, RotateControlsPanel,
             CompactInput(RotateAngleNumberBox, 78, "Rotation angle in degrees"),
             CompactSlider(RotateAngleSlider, "Rotation angle"),
-            CompactToggle(FreeRotateToggle, 26, "Drag to rotate freely", SymbolRegular.ArrowClockwise24),
+            CompactToggle(FreeRotateToggle, 26, "Drag to rotate freely", SymbolRegular.HandDraw24),
             CompactButton(ResetRotationButton, SymbolRegular.ArrowReset24, "Reset rotation"));
         AddActions(RotateControlsPanel, ApplyRotationButton, CancelRotationButton);
 
@@ -132,10 +133,11 @@ public partial class EditorSurface
         AddGroup(options, DrawingOptionsPanel,
             Caption("Stroke"), CompactSlider(StrokeThicknessSlider, "Measurement stroke thickness"));
 
+        ApplyConstructionToUnWarpButton.Icon = new AppIcon { Kind = AppIconKind.UnWarp };
         workspaceConstructionOptions = AddGroup(options, null,
             CompactButton(ApplyConstructionToTransformButton, SymbolRegular.SelectObjectSkewEdit24),
             CompactButton(ApplyConstructionToCropButton, SymbolRegular.Crop24),
-            CompactButton(ApplyConstructionToUnWarpButton, SymbolRegular.BorderAll24),
+            CompactButton(ApplyConstructionToUnWarpButton),
             CompactButton(ApplyConstructionToPolygonButton, SymbolRegular.ShapeIntersect24),
             CompactButton(ClearConstructionButton, SymbolRegular.Delete24),
             ConstructionBoundaryProgressRing);
@@ -237,6 +239,8 @@ public partial class EditorSurface
             button.Icon = new SymbolIcon(glyph) { FontSize = 15 };
         else if (button.Icon is SymbolIcon icon)
             icon.FontSize = 15;
+        else if (button.Icon is AppIcon drawn)
+            drawn.FontSize = 15;
         if (tooltip is not null)
             button.ToolTip = tooltip;
         AutomationProperties.SetName(button, $"{button.ToolTip}");
