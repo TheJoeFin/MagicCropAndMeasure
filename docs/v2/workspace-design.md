@@ -29,13 +29,13 @@
 | **Image menu** | Adjustments, effects, local adjustment actions, and lens correction. |
 | **Measure and Markup menus** | Calibration, visibility, selection, measurement actions, and markup styles and actions. |
 | **View menu** | Fit/actual size, pane visibility, and Reset Workspace. |
-| **Left tool rail** | Select/Pan, crop and perspective handles, measurement and construction tools, pen/highlighter, shape/text, and region or point pickers. Use grouped flyouts for less common tools rather than a long column of buttons. |
+| **Left tool rail** | Select/Pan, crop and perspective handles, measurement and construction tools, pen/highlighter, shape/text, and region or point pickers. Each group unfolds into one-click tiles when the rail has room for all of it, in the order Transform, Shapes, Markup, Pickers, Construction. A group that does not fit stays a split button whose flyout lists every choice. |
 | **Document area** | One image or project per tab, with title, dirty indicator, and reorderable tabs. Show the existing welcome and recents experience when no document is open. |
 | **Tool options strip** | Show the current editor's tool controls under the command bar. Keep Apply and Cancel in view and put larger choices in flyouts. |
 | **Right-side panes** | Group measurements (calibration and selection), Navigator, and Histogram in one dock by default. |
 | **Status bar** | Image dimensions, pointer coordinates, scale/units, zoom, and operation progress. |
 
-The command bar, tool options strip, and icon rail are fixed shell chrome. AvalonDock manages the central documents and movable panes. Users can resize panes, tab-group them, float them, auto-hide them, or redock them to another edge. At narrow widths, use pane auto-hide for more canvas space. Provide keyboard access, accessible names, visible focus, useful tooltips, and high-contrast behavior.
+The command bar, tool options strip, and icon rail are fixed shell chrome. AvalonDock manages the central documents and movable panes. Users can resize panes, tab-group them, float them, auto-hide them, or redock them to another edge. When panes are stacked, Navigator and Histogram keep the height of their content and the Measure pane takes the remaining space. A pane that holds Measure as a tab is flexible too. At narrow widths, use pane auto-hide for more canvas space. Provide keyboard access, accessible names, visible focus, useful tooltips, and high-contrast behavior.
 
 ## Current dependencies that drive the order
 

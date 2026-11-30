@@ -23,12 +23,12 @@ The file picker is counted once.
 |---|---|
 | Open, choose file (2) | Open, choose file (2) |
 | Transform › Perspective (2) | Transform › Perspective (2) |
-| Ratio dialog: scroll, pick Letter, confirm (3) | Ratio dialog: scroll, pick Letter, confirm (3); "Use this ratio by default" skips it later |
+| Ratio dialog: scroll, pick Letter, confirm (3) | Ratio dialog: Letter is suggested from the outline and selected; Enter (1). "Start with this ratio next time" skips it later |
 | **Open Candidates, pick "Quad: 1" (2)** | Page is already outlined (0) |
 | **Tick "Crop & set scale" (1)** | On by default and remembered (0) |
 | Apply (1) | Enter or Apply (1) |
 | Ctrl+E, Save, Save in picker, close preview (4) | Ctrl+E, Enter, Enter, close preview (4) |
-| **15**, two of them undiscoverable | **12** the first time |
+| **15**, two of them undiscoverable | **10** the first time |
 
 Before the change, a first-time user who missed step 4 corrected an arbitrary rectangle whose lower corners hung off a
 16:9 image. One who missed step 5 got the page in the middle of a stretched, smeared table (4452 × 2618 px for the sample).
@@ -45,7 +45,8 @@ Before: Ctrl+O and pick, Alt+T P, Candidates, Quad: 1, tick crop (not remembered
 (not remembered), Save, Enter, close preview. That is about 13 actions, with four mouse trips.
 
 After: Ctrl+O and pick, Alt+T P, Enter, Ctrl+E, Enter (JPEG remembered), Enter, close preview. That is 8 actions, all
-keyboard except closing the preview.
+keyboard except closing the preview. The default ratio turns to match each outline, so a Letter default also corrects
+a landscape page.
 
 **Tests:** `ExportOptionsStartFromTheRememberedChoicesAndReportNewOnes`,
 `PerspectiveCropAndExportChoicesDefaultSensiblyAndAreRemembered`, `CropAfterPerspectiveIsRememberedForTheNextDocument`,
@@ -85,7 +86,8 @@ choice is now remembered and offered again for documents that have markup. **Tes
 | Enter applies the open transform or image tool; Transform › Apply active tool. Apply and Cancel tooltips show Enter and Esc. Enter is left alone while typing, in a menu, on a focused button, or while a dialog is open. | Keyboard-only flow; Escape already cancelled. | `WorkspaceShortcuts`, `EditorSurface.Workspace.cs`, `WorkspaceShell.CanExecute` |
 | Fit the view after perspective and crop. | The result kept the old zoom and spilled out of view. | `ApplyButton_Click`, `ApplyCropButton_Click` |
 | Export remembers format, quality and layer choices. A remembered layer is offered only when the document has that layer, since including a layer re-renders the image instead of writing its raster; exporting a plain photo does not forget the choice. Save is the default button and Esc cancels. The workspace reports "Exported name". | Every export restarted at PNG with layers off. | `SaveOptionsDialog`, `ExportPreferences`, `ExportImageCoreAsync` |
-| Aspect-ratio list items are announced by name, for example "Original, Original image aspect ratio". | Screen readers read "AspectRatioItem { Id = original, … }". | `AspectRatioItem.ToString` |
+| Aspect-ratio list items are announced by name, for example "US Letter, 8.5 × 11 in". | Screen readers read "AspectRatioItem { Id = original, … }". | `AspectRatioRow.ToString` |
+| The ratio dialog shows the outline beside the result and suggests a size from the outline's measured shape, preferring sizes chosen recently and the region's paper over a slightly closer one. Each size is listed once, documents first, with the orientation set by the outline and a warning when the result would turn the other way. Custom fields appear only for a custom size. One checkbox sets or clears the default, and a default turns to match each outline. Double-click or Enter accepts. The list adds US Legal, Tabloid, A3 and A5, photo prints and instant film, whiteboards and flip charts, and cards (ID/credit, business, index), each in the region's inch or metric version. Groups the user has not used start closed, and their headings open with a click, Enter or Space, or the arrow keys. Print, board and card sizes are suggested only after the user has picked that kind of size, because with cropping on a wrong same-shape size sets a wrong scale. The details say whether a choice sets the scale. | Letter and A4 were 9th–12th in a list showing three rows, the preview was invisible in light theme, the selected row's text lost contrast, and nothing related the choice to the corners. | `AspectRatioPicker`, `AspectRatioEstimator`, `AspectRatioCatalog`, `OrientDefaultRatioToOutline` |
 | Shorter hints that name the key; the Distance hint explains calibration. | Hints were truncated or silent about the next step. | `UpdateWorkspaceOptionTitle` |
 
 The legacy shell (`--legacy-workspace`) shares `EditorSurface` and the settings file. It gets the automatic outline
@@ -97,9 +99,8 @@ workspace-only.
 
 In rough priority order:
 
-1. **The first Perspective opens a large ratio modal.** Its confirm button is hidden until something is selected (WPF-UI hides a
-   disabled primary button), and Letter/A4 are 9th–12th in a list that shows three rows. Options: preselect a ratio,
-   list document sizes first, or estimate the ratio from the outline as an "Auto" choice.
+1. **The ratio dialog's confirm button is hidden until something is selected** (WPF-UI hides a disabled primary button).
+   A likely size is now preselected, but an outline that matches no listed size still opens with nothing selected.
 2. **Include markup and measurements start off.** A first export after annotating silently drops the annotations.
    Consider defaulting each on when that layer has content.
 3. **An 800 × 450 preview window opens after every export.** An InfoBar with Open folder / Show would interrupt less.
