@@ -198,6 +198,29 @@ function Wait-OwnedWindow($Context, [Diagnostics.Process] $Process, [string] $Cl
     }
 }
 
+# WPF popups are separate windows owned by the main one. Keys sent by this harness always go to
+# the main window, which takes focus from an open popup, so invoke popup content through UIA.
+function Invoke-PopupElement($Context, [Diagnostics.Process] $Process, [string] $Selector, [string] $Type) {
+    $main = $Context.Window
+    $typeArgs = if ($Type) { @('--type', $Type) } else { @() }
+    try {
+        $null = Wait-Until "an owned popup containing '$Selector'" {
+            $windows = Invoke-BoundedNative $winapp @('ui', 'list-windows', '-a', [string]$Process.Id, '--json') | ConvertFrom-Json
+            foreach ($window in @($windows | Where-Object { $_.processId -eq $Process.Id -and $_.ownerHwnd -eq $main })) {
+                $Context.Window = $window.hwnd
+                try {
+                    $null = Invoke-Ui $Context get-property $Selector @typeArgs --property Name
+                    return $true
+                }
+                catch { $Context.Window = $main }
+            }
+            $false
+        }
+        $null = Invoke-Ui $Context invoke $Selector @typeArgs
+    }
+    finally { $Context.Window = $main }
+}
+
 function Set-FilePickerPath($Context, [Diagnostics.Process] $Process, [string] $Path, [switch] $Save) {
     $dialog = Wait-OwnedWindow $Context $Process '#32770'
     $main = $Context.Window

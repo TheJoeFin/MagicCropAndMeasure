@@ -82,8 +82,8 @@ $cases += @(
         Wait-Element $c 'ActiveToolTitle' -Contains 'Crop'
         $null = Assert-Visible $c 'Candidates' 'Candidates'
         $null = Invoke-Ui $c click 'Candidates'
-        # The WPF popup moves focus to the first candidate; its HWND need not be part of the window's UIA subtree.
-        Send-Keys $c 'vk=0x20'
+        # The candidates open in a popup window of their own; pick the best-ranked one there.
+        Invoke-PopupElement $c $process 'Quad: 1' Button
         Wait-Element $c 'Candidates' -Gone
         Wait-Element $c 'WorkspaceStatus' -Contains '320 x 240 px'
         Assert-Equal ([bool]::Parse((Get-UiProperty $c 'UndoShortcut' 'IsEnabled'))) $false 'Unapplied crop'
@@ -160,7 +160,9 @@ $cases += @(
         $process = Open-Png $c
         Send-Keys $c 'vk=0x41'
         Wait-Element $c 'ActiveToolTitle' -Contains 'Angle'
-        Drag-Image $c 0.15 0.18 0.34 0.18
+        # The drag runs from the first leg's end to the vertex; the click places the second leg's
+        # end. Angles read clockwise from the first leg, so east then south is 90 degrees.
+        Drag-Image $c 0.34 0.18 0.15 0.18
         Wait-Element $c 'MeasurementSummary' -Contains 'No measurements or guides'
         Click-Image $c 0.15 0.34
         Wait-Element $c 'MeasurementSummary' -Contains '1 measurement'
