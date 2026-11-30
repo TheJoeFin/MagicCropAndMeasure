@@ -46,6 +46,12 @@ public record AspectRatioItem
         };
     }
 
+    /// <summary>
+    /// The display name. List items use this as their accessible name, which otherwise read the
+    /// generated record dump ("AspectRatioItem { Id = ... }") aloud.
+    /// </summary>
+    public override string ToString() => string.IsNullOrEmpty(ToolTip) ? Text : $"{Text}, {ToolTip}";
+
     public static bool IsValidCustom(AspectRatioItem item) =>
         item.AspectRatioEnum == AspectRatio.Custom
         && !string.IsNullOrWhiteSpace(item.Id)

@@ -1,6 +1,7 @@
 using MagickCrop.Models;
 using MagickCrop.Controls;
 using System.Windows;
+using System.Windows.Automation.Peers;
 
 namespace MagickCrop.Tests;
 
@@ -30,6 +31,31 @@ public class AspectRatioItemTests
             window.Show();
             window.UpdateLayout();
             window.Close();
+            return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void RatioListItemsAreAnnouncedByNameNotAsARecordDump()
+    {
+        WpfTestDispatcher.Run(() =>
+        {
+            AspectRatioPicker picker = new(AspectRatioItem.GetStandardAspectRatios(), [],
+                selectedRatio: null, defaultRatioId: null, originalRatio: null);
+            Window window = new() { Content = picker, Width = 800, Height = 650, ShowInTaskbar = false };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var list = UIElementAutomationPeer.CreatePeerForElement(picker.StandardRatioList);
+                string name = list.GetChildren()!.First().GetName();
+                Assert.AreEqual("Original, Original image aspect ratio", name);
+            }
+            finally
+            {
+                window.Close();
+            }
             return Task.CompletedTask;
         });
     }
