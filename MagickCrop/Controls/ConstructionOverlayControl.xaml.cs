@@ -1671,6 +1671,7 @@ public partial class ConstructionOverlayControl : UserControl
 
         MeasurementText.RenderTransformOrigin = new Point(0.5, 0.5);
         MeasurementText.RenderTransform = new ScaleTransform(visualScale, visualScale);
+        PositionMeasurementText();
     }
 
     private void RenderShape()
@@ -1984,8 +1985,18 @@ public partial class ConstructionOverlayControl : UserControl
         }
 
         MeasurementText.Visibility = Visibility.Visible;
-        Canvas.SetLeft(MeasurementText, centre.X - (MeasurementText.ActualWidth / 2));
-        Canvas.SetTop(MeasurementText, centre.Y - MeasurementText.ActualHeight - (10 * visualScale));
+
+        // Size the text just set rather than the last layout pass. On first show ActualWidth is
+        // still 0, which put the label below and right of the point, where it swallowed the next
+        // canvas click: the label takes clicks for its tooltip and context menu.
+        MeasurementText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Size size = MeasurementText.DesiredSize;
+
+        // The label is counter-scaled about its centre, so place the scaled box: centred on the
+        // anchor, with its bottom edge a constant screen gap above it at any zoom.
+        double scaledHalfHeight = size.Height * visualScale / 2;
+        Canvas.SetLeft(MeasurementText, centre.X - (size.Width / 2));
+        Canvas.SetTop(MeasurementText, centre.Y - (10 * visualScale) - scaledHalfHeight - (size.Height / 2));
     }
 
     #endregion

@@ -33,6 +33,42 @@ public sealed class MeasurementOverlayTests
     }
 
     [TestMethod]
+    public void ConstructionReadoutIsCentredAboveItsFirstPoint()
+    {
+        // The readout takes clicks (it has a tooltip and context menu), so where it lands decides
+        // which canvas clicks it swallows. It must sit above the point, not below and to its right.
+        WpfTestDispatcher.Run(() =>
+        {
+            var overlay = new ConstructionOverlayControl();
+            Point point = new(400, 300);
+            overlay.AddPoint(point);
+            overlay.Measure(new Size(1000, 800));
+            overlay.Arrange(new Rect(0, 0, 1000, 800));
+            overlay.UpdateLayout();
+
+            var label = overlay.MeasurementText;
+            Assert.AreEqual(Visibility.Visible, label.Visibility);
+            Assert.IsGreaterThan(0d, label.ActualWidth);
+            AssertAbove(label, point, scale: 1);
+
+            // Zoomed out, the label is counter-scaled about its centre and so grows on the canvas.
+            overlay.UpdateVisualScale(2.5);
+            overlay.UpdateLayout();
+            AssertAbove(label, point, scale: 2.5);
+            return Task.CompletedTask;
+        });
+
+        static void AssertAbove(FrameworkElement label, Point point, double scale)
+        {
+            double left = Canvas.GetLeft(label), top = Canvas.GetTop(label);
+            double centreY = top + (label.ActualHeight / 2);
+            Assert.AreEqual(point.X, left + (label.ActualWidth / 2), 1, $"Readout is centred on the point at {scale}x.");
+            Assert.AreEqual(point.Y - (10 * scale), centreY + (label.ActualHeight * scale / 2), 1,
+                $"Readout's visible bottom sits a fixed gap above the point at {scale}x.");
+        }
+    }
+
+    [TestMethod]
     public void CircleRecalculatesRadiusCircumferenceAndAreaForTheNewScale()
     {
         WpfTestDispatcher.Run(() =>
