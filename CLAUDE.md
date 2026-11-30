@@ -32,7 +32,7 @@ Use `-p:Platform=ARM64` and `-r win-arm64` on Windows ARM64. The app and MSTest 
 
 ### View / ViewModel Split
 
-`EditorSurface` implements `IMainWindowView` and owns canvas tool state, gestures, and overlay rendering. `MainWindowViewModel` owns image commands and observable state. Both shells share the editor. The workspace routes actions to the active editor; the legacy tab controls adapt to the same editor methods.
+`EditorSurface` implements `IMainWindowView` and owns canvas tool state, gestures, and overlay rendering. Its WPF pointer handlers (`EditorSurface.Pointer.cs`) wrap each event and the live button and modifier state in a `CanvasPointerEvent` and forward it to internal `On*Pointer*` methods. Gesture tests call those directly. Take mouse capture through `CapturePointer`, not `CaptureMouse()`, and keep coordinate rules in `CanvasGestureMath`. `MainWindowViewModel` owns image commands and observable state. Both shells share the editor. The workspace routes actions to the active editor; the legacy tab controls adapt to the same editor methods.
 
 The workspace is default. `--legacy-workspace` selects the legacy window and overrides `--workspace-preview`; `MAGICKCROP_WORKSPACE_PREVIEW=0` opts out unless `--workspace-preview` is supplied. Workspace launches forward existing file arguments and supported Share payloads to the running workspace for the same Windows user and session. Legacy launches do not forward.
 

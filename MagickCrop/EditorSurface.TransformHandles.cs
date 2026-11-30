@@ -153,7 +153,7 @@ public partial class EditorSurface
     /// Nudges the most recently grabbed transform handle by one step. Returns false when there is
     /// nothing to nudge so the key press can fall through to its normal handling.
     /// </summary>
-    private bool TryNudgeTransformHandle(Key key)
+    internal bool TryNudgeTransformHandle(Key key, ModifierKeys modifiers)
     {
         if (lastActiveTransformHandle is not Ellipse handle
             || handle.Visibility != Visibility.Visible
@@ -162,25 +162,11 @@ public partial class EditorSurface
             return false;
         }
 
-        Vector direction = key switch
-        {
-            Key.Left => new Vector(-1, 0),
-            Key.Right => new Vector(1, 0),
-            Key.Up => new Vector(0, -1),
-            Key.Down => new Vector(0, 1),
-            _ => default,
-        };
-
-        if (direction.LengthSquared == 0)
+        Vector offset = CanvasGestureMath.NudgeOffset(key, modifiers);
+        if (offset.LengthSquared == 0)
             return false;
 
-        double step = 1;
-        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
-            step = 10;
-        else if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-            step = 0.25;
-
-        Point center = GeometryMathHelper.GetEllipseCenter(handle) + (direction * step);
+        Point center = GeometryMathHelper.GetEllipseCenter(handle) + offset;
         Point placed = MoveTransformHandleTo(handle, lastActiveTransformIndex, center);
 
         // Show where it landed — the nudge is otherwise easy to miss when zoomed out.

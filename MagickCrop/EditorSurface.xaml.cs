@@ -438,7 +438,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         UpdateTransformVisualScale();
     }
 
-    private void TopLeft_MouseDown(object sender, MouseButtonEventArgs e)
+    internal void OnTransformHandlePointerDown(object sender, CanvasPointerEvent e)
     {
         if (isAdornerRotatingDrag)
         {
@@ -458,7 +458,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         handleGrabOffset = clickedPoint - handleCenter;
         lastActiveTransformHandle = ellipse;
         lastActiveTransformIndex = pointDraggingIndex;
-        CaptureMouse();
+        CapturePointer(this);
 
         BeginTransformHandleDrag(ellipse, handleCenter);
 
@@ -467,7 +467,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         ShowPixelZoom(handleCenter, clickedPoint);
     }
 
-    private void TopLeft_MouseMove(object sender, MouseEventArgs e)
+    internal void OnPointerMove(CanvasPointerEvent e)
     {
         if (isAdornerRotatingDrag)
         {
@@ -579,7 +579,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             return;
         }
 
-        if (Mouse.MiddleButton == MouseButtonState.Released && Mouse.LeftButton == MouseButtonState.Released)
+        if (e.MiddleButton == MouseButtonState.Released && e.LeftButton == MouseButtonState.Released)
         {
             if (draggingMode == DraggingMode.Panning)
             {
@@ -838,20 +838,15 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
     }
 
-    private void ResizeImage(MouseEventArgs e)
+    private void ResizeImage(CanvasPointerEvent e)
     {
         MainImage.Stretch = Stretch.Fill;
         Point currentPoint = e.GetPosition(ShapeCanvas);
-        double deltaX = currentPoint.X - clickedPoint.X;
-        double deltaY = currentPoint.Y - clickedPoint.Y;
-
-        // Calculate new dimensions
-        double newWidth = resizeDragStartSize.Width + deltaX;
-        double newHeight = resizeDragStartSize.Height + deltaY;
 
         // Enforce minimum dimensions of 50px
-        ImageGrid.Width = Math.Max(50, newWidth);
-        ImageGrid.Height = Math.Max(50, newHeight);
+        Size size = CanvasGestureMath.ResizeDragSize(resizeDragStartSize, currentPoint - clickedPoint);
+        ImageGrid.Width = size.Width;
+        ImageGrid.Height = size.Height;
 
         // Update text boxes based on the current display size and full resolution
         UpdateResizeTextBoxesFromDrag();
@@ -871,36 +866,20 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         // Get current image display dimensions (excluding the resize grip's row and column)
         Size gripSpace = GetResizeGripSpace();
-        double displayWidth = ImageGrid.Width - gripSpace.Width;
-        double displayHeight = ImageGrid.Height - gripSpace.Height;
-        if (displayWidth <= 0 || displayHeight <= 0)
+        Size display = new(Math.Max(0, ImageGrid.Width - gripSpace.Width), Math.Max(0, ImageGrid.Height - gripSpace.Height));
+
+        // Percentage mode is relative to the original actual size.
+        if (CanvasGestureMath.ResizeTarget(ViewModel.ActualImageSize, display, resizeStartImageSize, isPixelMode)
+            is not (int width, int height))
             return;
 
-        double finalWidth = ViewModel.ActualImageSize.Width
-            * displayWidth / resizeStartImageSize.Width;
-        double finalHeight = ViewModel.ActualImageSize.Height
-            * displayHeight / resizeStartImageSize.Height;
-
         isUpdatingFromCode = true;
-
-        if (isPixelMode)
-        {
-            WidthTextBox.Text = ((int)Math.Round(finalWidth)).ToString();
-            HeightTextBox.Text = ((int)Math.Round(finalHeight)).ToString();
-        }
-        else
-        {
-            // For percentage mode, calculate percentage relative to original actual size
-            double widthPercent = (finalWidth / ViewModel.ActualImageSize.Width) * 100.0;
-            double heightPercent = (finalHeight / ViewModel.ActualImageSize.Height) * 100.0;
-            WidthTextBox.Text = ((int)Math.Round(widthPercent)).ToString();
-            HeightTextBox.Text = ((int)Math.Round(heightPercent)).ToString();
-        }
-
+        WidthTextBox.Text = width.ToString();
+        HeightTextBox.Text = height.ToString();
         isUpdatingFromCode = false;
     }
 
-    private void PanCanvas(MouseEventArgs e)
+    private void PanCanvas(CanvasPointerEvent e)
     {
         StopCanvasTranslateAnimation();
 
@@ -914,15 +893,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
         clickedPoint = currentPosition;
     }
 
-    private Point ConstrainHandlePosition(Point position)
-    {
-        if (allowHandlesOutsideImage || MainImage.ActualWidth <= 0 || MainImage.ActualHeight <= 0)
-            return position;
-
-        return new Point(
-            Math.Clamp(position.X, 0, MainImage.ActualWidth),
-            Math.Clamp(position.Y, 0, MainImage.ActualHeight));
-    }
+    private Point ConstrainHandlePosition(Point position) => CanvasGestureMath.ConstrainToImage(
+        position, new Size(MainImage.ActualWidth, MainImage.ActualHeight), allowHandlesOutsideImage);
 
     private IEnumerable<Ellipse> GetTransformHandles()
     {
@@ -1859,22 +1831,21 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private const double MinZoom = 0.1;
     private const double MaxZoom = 10.0;
 
-    private void ShapeCanvas_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    internal void OnCanvasWheel(CanvasPointerEvent e, int delta)
     {
-        // Only zoom when the mouse is over the canvas area so ScrollViewers elsewhere still work
-        if (!MainGrid.IsMouseOver || IsOverMiniMap(e))
+        if (IsOverMiniMap(e.OriginalSource))
             return;
 
         // Get the current mouse position relative to the canvas
         Point mousePosition = e.GetPosition(ShapeCanvas);
 
-        double zoomChange = e.Delta > 0 ? ZoomFactor : -ZoomFactor;
+        double zoomChange = delta > 0 ? ZoomFactor : -ZoomFactor;
         ZoomAtCanvasPoint(canvasScale.ScaleX + (canvasScale.ScaleX * zoomChange), mousePosition);
 
         e.Handled = true;
     }
 
-    private void ShapeCanvas_MouseDown(object sender, MouseButtonEventArgs e)
+    internal void OnCanvasPointerDown(CanvasPointerEvent e)
     {
         if (isAdornerRotatingDrag)
         {
@@ -1945,7 +1916,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         {
             draggingMode = DraggingMode.Panning;
             clickedPoint = e.GetPosition(this);
-            ShapeCanvas.CaptureMouse();
+            CapturePointer(ShapeCanvas);
             e.Handled = true;
             return;
         }
@@ -1955,7 +1926,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         {
             draggingMode = DraggingMode.Panning;
             clickedPoint = e.GetPosition(this);
-            ShapeCanvas.CaptureMouse();
+            CapturePointer(ShapeCanvas);
             e.Handled = true;
             return;
         }
@@ -1968,9 +1939,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
 
         // Check if we're in the measure tab and starting a measurement
-        if (Mouse.LeftButton != MouseButtonState.Pressed)
+        if (e.LeftButton != MouseButtonState.Pressed)
         {
-            Debug.WriteLine($"Left button not pressed, returning. Button state: {Mouse.LeftButton}");
+            Debug.WriteLine($"Left button not pressed, returning. Button state: {e.LeftButton}");
             return;
         }
 
@@ -2072,7 +2043,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             activeAnglePlacementControl.MovePoint(2, clickedPoint); // point3 starts at vertex
 
             ShapeCanvas.Children.Add(activeAnglePlacementControl);
-            ShapeCanvas.CaptureMouse();
+            CapturePointer(ShapeCanvas);
 
             // Show pixel zoom for precise angle placement
             ShowPixelZoom(clickedPoint);
@@ -2099,7 +2070,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             activeRectanglePlacementControl.MovePoint(0, clickedPoint); // Set top-left to initial click
             activeRectanglePlacementControl.MovePoint(1, clickedPoint); // Set bottom-right to initial click, will be updated on mouse move/up
             ShapeCanvas.Children.Add(activeRectanglePlacementControl);
-            ShapeCanvas.CaptureMouse();
+            CapturePointer(ShapeCanvas);
             e.Handled = true;
         }
         else if (activeCanvasTool == CanvasTool.Polygon)
@@ -2161,7 +2132,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             activeCirclePlacementControl.MovePoint(0, clickedPoint); // Set center to initial click
             activeCirclePlacementControl.MovePoint(1, clickedPoint); // Set edge to initial click, will be updated on mouse move/up
             ShapeCanvas.Children.Add(activeCirclePlacementControl);
-            ShapeCanvas.CaptureMouse();
+            CapturePointer(ShapeCanvas);
             e.Handled = true;
         }
         else if (isPlacingAngleMeasurement)
@@ -2174,7 +2145,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         {
             isCreatingMeasurement = true;
             draggingMode = DraggingMode.CreatingMeasurement;
-            ShapeCanvas.CaptureMouse();
+            CapturePointer(ShapeCanvas);
             e.Handled = true;
         }
         else if (activeCanvasTool == CanvasTool.HorizontalGuide)
@@ -2192,13 +2163,13 @@ public partial class EditorSurface : UserControl, IMainWindowView
             {
                 draggingMode = DraggingMode.Panning;
                 clickedPoint = e.GetPosition(this);
-                ShapeCanvas.CaptureMouse();
+                CapturePointer(ShapeCanvas);
                 e.Handled = true;
             }
         }
     }
 
-    private void ShapeCanvas_MouseUp(object sender, MouseButtonEventArgs e)
+    internal void OnCanvasPointerUp(CanvasPointerEvent e)
     {
         if (e.ChangedButton == MouseButton.Left && CommitDistancePlacement(e.GetPosition(ShapeCanvas)))
         {
@@ -2243,7 +2214,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (isCreatingMeasurement && draggingMode == DraggingMode.CreatingMeasurement)
         {
             Point endPoint = e.GetPosition(ShapeCanvas);
-            if (Math.Abs(endPoint.X - clickedPoint.X) > 5 || Math.Abs(endPoint.Y - clickedPoint.Y) > 5)
+            if (CanvasGestureMath.IsDrag(clickedPoint, endPoint))
             {
                 if (isPlacingRectangleMeasurement && activeRectanglePlacementControl != null)
                 {
@@ -2708,9 +2679,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         CenterAndZoomToFit();
     }
 
-    private void MainGrid_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    internal void OnViewportPointerDown(CanvasPointerEvent e)
     {
-        if (IsOverMiniMap(e) || IsOverCornerNavButton(e))
+        if (IsOverMiniMap(e.OriginalSource) || IsOverCornerNavButton(e.OriginalSource))
             return;
 
         if (e.ChangedButton == MouseButton.Left && isMarkupSelectMode
@@ -2724,7 +2695,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         draggingMode = DraggingMode.Panning;
         clickedPoint = e.GetPosition(this);
-        MainGrid.CaptureMouse();
+        CapturePointer(MainGrid);
         Cursor = CursorHelper.Grabbing;
         e.Handled = true;
     }
@@ -2737,7 +2708,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     /// native InkCanvas selection/resize behavior keeps working for ink-only selections.
     /// </summary>
     /// <returns>True if the gesture was handled here and should not fall through.</returns>
-    private bool TryStartMarkupSelectGesture(MouseButtonEventArgs e)
+    private bool TryStartMarkupSelectGesture(CanvasPointerEvent e)
     {
         Point clickPoint = e.GetPosition(ShapeCanvas);
 
@@ -2793,11 +2764,11 @@ public partial class EditorSurface : UserControl, IMainWindowView
         return true;
     }
 
-    private static bool IsOverMiniMap(RoutedEventArgs e)
-        => e.OriginalSource is DependencyObject source && FindAncestor<MiniMap>(source) is not null;
+    private static bool IsOverMiniMap(object? originalSource)
+        => originalSource is DependencyObject source && FindAncestor<MiniMap>(source) is not null;
 
-    private static bool IsOverCornerNavButton(RoutedEventArgs e)
-        => e.OriginalSource is DependencyObject source && FindAncestor<CornerNavButton>(source) is not null;
+    private static bool IsOverCornerNavButton(object? originalSource)
+        => originalSource is DependencyObject source && FindAncestor<CornerNavButton>(source) is not null;
 
     private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
     {
@@ -2901,7 +2872,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         SidebarToggleButton.ToolTip = "Show tools sidebar";
     }
 
-    private void MainGrid_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+    internal void OnViewportPointerUp(CanvasPointerEvent e)
     {
         if (e.ChangedButton != MouseButton.Middle || draggingMode != DraggingMode.Panning)
             return;
@@ -2921,10 +2892,10 @@ public partial class EditorSurface : UserControl, IMainWindowView
             return;
 
         double targetScale = Math.Clamp(scale, MinZoom, MaxZoom);
-        double absoluteX = (canvasPoint.X * originalScale) + canvasTranslate.X;
-        double absoluteY = (canvasPoint.Y * originalScale) + canvasTranslate.Y;
-        canvasTranslate.X = absoluteX - (canvasPoint.X * targetScale);
-        canvasTranslate.Y = absoluteY - (canvasPoint.Y * targetScale);
+        Vector translation = CanvasGestureMath.ZoomTranslation(
+            originalScale, new Vector(canvasTranslate.X, canvasTranslate.Y), targetScale, canvasPoint);
+        canvasTranslate.X = translation.X;
+        canvasTranslate.Y = translation.Y;
         canvasScale.ScaleX = targetScale;
         canvasScale.ScaleY = targetScale;
         UpdateCanvasNavigationUi();
@@ -2936,9 +2907,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (currentScale <= 0)
             return;
 
-        Point canvasPoint = new(
-            (viewportPoint.X - 50 - canvasTranslate.X) / currentScale,
-            (viewportPoint.Y - 50 - canvasTranslate.Y) / currentScale);
+        Point canvasPoint = CanvasGestureMath.ViewportToCanvas(
+            viewportPoint, new Vector(canvasTranslate.X, canvasTranslate.Y), currentScale, CanvasOriginOffset);
         ZoomAtCanvasPoint(scale, canvasPoint);
     }
 
@@ -4039,7 +4009,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         UpdateEdgeCorrectionPointCount();
     }
 
-    private void EdgeCorrectionMarker_MouseDown(object sender, MouseButtonEventArgs e)
+    internal void OnEdgeCorrectionMarkerPointerDown(object sender, CanvasPointerEvent e)
     {
         if (sender is not Ellipse marker || marker.Tag is not int markerIndex)
             return;
@@ -4058,7 +4028,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             edgeCorrectionDragIndex = markerIndex;
             draggingMode = DraggingMode.EdgeCorrectionDragging;
             clickedPoint = e.GetPosition(ShapeCanvas);
-            CaptureMouse();
+            CapturePointer(this);
             e.Handled = true;
         }
     }
@@ -4399,7 +4369,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         gridStraightenLines.Clear();
     }
 
-    private void GridStraightenMarker_MouseDown(object sender, MouseButtonEventArgs e)
+    internal void OnGridStraightenMarkerPointerDown(object sender, CanvasPointerEvent e)
     {
         if (sender is not Ellipse marker || marker.Tag is not int markerIndex)
             return;
@@ -4409,7 +4379,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             gridStraightenDragIndex = markerIndex;
             draggingMode = DraggingMode.GridStraightenDragging;
             clickedPoint = e.GetPosition(ShapeCanvas);
-            CaptureMouse();
+            CapturePointer(this);
             e.Handled = true;
         }
     }
@@ -4681,14 +4651,14 @@ public partial class EditorSurface : UserControl, IMainWindowView
         UpdateCornerNavButtons();
     }
 
-    private void ImageResizeGrip_MouseDown(object sender, MouseButtonEventArgs e)
+    internal void OnResizeGripPointerDown(CanvasPointerEvent e)
     {
         if (isAdornerRotatingDrag)
         {
             e.Handled = true;
             return;
         }
-        if (Mouse.LeftButton == MouseButtonState.Pressed)
+        if (e.LeftButton == MouseButtonState.Pressed)
         {
             clickedPoint = e.GetPosition(ShapeCanvas);
             // oldGridSize stays the pre-resize size captured when the panel opened
@@ -5359,7 +5329,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
                 clickedPoint = e.GetPosition(ShapeCanvas);
                 ShowPixelZoom(clickedPoint);
             }
-            CaptureMouse();
+            CapturePointer(this);
             return true;
         }
         return false;
@@ -6790,7 +6760,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             && Keyboard.FocusedElement is not Slider
             && Keyboard.FocusedElement is not System.Windows.Controls.ComboBox
             && (Keyboard.Modifiers & ModifierKeys.Alt) != ModifierKeys.Alt
-            && TryNudgeTransformHandle(e.Key))
+            && TryNudgeTransformHandle(e.Key, Keyboard.Modifiers))
         {
             e.Handled = true;
             return;
@@ -7240,7 +7210,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
     }
 
-    private void HandleFreeRotateDrag(MouseEventArgs e)
+    private void HandleFreeRotateDrag(CanvasPointerEvent e)
     {
         if (!isRotateMode || FreeRotateToggle == null || FreeRotateToggle.IsChecked != true)
             return;
@@ -7251,14 +7221,14 @@ public partial class EditorSurface : UserControl, IMainWindowView
         freeRotateLastPoint = p;
 
         double sensitivity = FreeRotateSensitivity;
-        if (Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl))
+        if ((e.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             sensitivity *= FineRotationMultiplier; // fine adjustment
 
         currentPreviewRotation += delta.X * sensitivity;
         if (currentPreviewRotation > 180) currentPreviewRotation -= 360;
         if (currentPreviewRotation < -180) currentPreviewRotation += 360;
 
-        if (Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift))
+        if ((e.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
             currentPreviewRotation = Math.Round(currentPreviewRotation / RotationSnapIncrement) * RotationSnapIncrement;
 
         UpdateRotationUiValues(currentPreviewRotation);
@@ -7712,7 +7682,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         draggingMode = DraggingMode.MarkupGroupSelect;
         MarkupMarqueeRectangle.Visibility = Visibility.Visible;
         UpdateMarkupMarqueeVisual(startPoint);
-        CaptureMouse();
+        CapturePointer(this);
     }
 
     private void UpdateMarkupMarqueeVisual(Point currentPoint)
@@ -7857,7 +7827,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         markupGroupMoveShapes = [.. selectedMarkupShapes];
         markupGroupMoveTexts = [.. selectedMarkupTexts];
         draggingMode = DraggingMode.MarkupGroupMove;
-        CaptureMouse();
+        CapturePointer(this);
     }
 
     private void ApplyMarkupGroupDelta(double deltaX, double deltaY)

@@ -43,7 +43,7 @@ public partial class EditorSurface
         ShapeCanvas.Children.Add(draft);
         isCreatingMeasurement = true;
         draggingMode = DraggingMode.CreatingMeasurement;
-        if (!ShapeCanvas.CaptureMouse())
+        if (!CapturePointer(ShapeCanvas))
         {
             CancelMeasurementPlacement();
             return;

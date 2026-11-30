@@ -238,7 +238,7 @@ public partial class EditorSurface
     /// Handles a canvas click for whichever construction tool is active.
     /// Returns true when the click was consumed.
     /// </summary>
-    private bool HandleConstructionMouseDown(Point canvasPoint, MouseButtonEventArgs e)
+    private bool HandleConstructionMouseDown(Point canvasPoint, CanvasPointerEvent e)
     {
         switch (ActiveConstructionTool)
         {
@@ -297,7 +297,7 @@ public partial class EditorSurface
 
         draggingMode = DraggingMode.ConstructionEdgeCreate;
         isCreatingMeasurement = true;
-        if (!ShapeCanvas.CaptureMouse())
+        if (!CapturePointer(ShapeCanvas))
         {
             CancelConstructionGesture();
             return;
@@ -454,7 +454,7 @@ public partial class EditorSurface
         boundaryProbeStart = canvasPoint;
         draggingMode = DraggingMode.ConstructionBoundaryProbe;
         isCreatingMeasurement = true;
-        if (!ShapeCanvas.CaptureMouse())
+        if (!CapturePointer(ShapeCanvas))
         {
             CancelConstructionGesture();
             return;
