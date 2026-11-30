@@ -79,6 +79,22 @@ public sealed class AppSettingsTests
     }
 
     [TestMethod]
+    public void RecentRatiosKeepTheNewestFewWithoutRepeats()
+    {
+        using var scratch = new TestDirectory();
+        var settings = new AppSettingsService(scratch.Root);
+        foreach (string id in new[] { "a", "b", "c", "d", "e", "f", "g", "b" })
+            settings.RememberAspectRatio(id);
+        settings.RememberAspectRatio(" ");
+        settings.Save();
+
+        CollectionAssert.AreEqual(new[] { "b", "g", "f", "e", "d", "c" }, new AppSettingsService(scratch.Root).RecentAspectRatioIds);
+
+        File.WriteAllText(scratch.File("settings.json"), "{ \"RecentAspectRatioIds\": [\"x\", \"\", \"x\", null] }");
+        CollectionAssert.AreEqual(new[] { "x" }, new AppSettingsService(scratch.Root).RecentAspectRatioIds);
+    }
+
+    [TestMethod]
     public void MalformedSettingsDoNotPreventEditingAndCanBeReplaced()
     {
         using var scratch = new TestDirectory();

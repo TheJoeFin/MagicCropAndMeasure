@@ -25,6 +25,19 @@ public class AppSettingsService
     /// <summary>Named custom aspect ratios saved for future transforms.</summary>
     public List<AspectRatioItem> CustomAspectRatios { get; set; } = [];
 
+    /// <summary>IDs of the output ratios chosen most recently, newest first; suggestions favour them.</summary>
+    public List<string> RecentAspectRatioIds { get; set; } = [];
+
+    private const int RecentAspectRatioLimit = 6;
+
+    /// <summary>Records an output ratio as chosen, moving it to the front of <see cref="RecentAspectRatioIds"/>.</summary>
+    public void RememberAspectRatio(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return;
+        RecentAspectRatioIds = [id, .. RecentAspectRatioIds.Where(recent => recent != id).Take(RecentAspectRatioLimit - 1)];
+    }
+
     /// <summary>
     /// Whether perspective correction crops to the corrected outline (and calibrates from a real-world
     /// ratio). Without the crop the result keeps the stretched surroundings, which is rarely wanted.
@@ -67,6 +80,11 @@ public class AppSettingsService
                 .GroupBy(item => item.Id, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .ToList() ?? [];
+            RecentAspectRatioIds = saved.RecentAspectRatioIds?
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .Take(RecentAspectRatioLimit)
+                .ToList() ?? [];
             CropAfterPerspective = saved.CropAfterPerspective;
             Export = saved.Export?.Normalized() ?? new();
         }
@@ -86,6 +104,7 @@ public class AppSettingsService
                 ShowMiniMap = ShowMiniMap,
                 DefaultAspectRatioId = DefaultAspectRatioId,
                 CustomAspectRatios = CustomAspectRatios,
+                RecentAspectRatioIds = RecentAspectRatioIds,
                 CropAfterPerspective = CropAfterPerspective,
                 Export = Export,
             };
@@ -105,6 +124,7 @@ public class AppSettingsService
         public string? DefaultAspectRatioId { get; set; }
         public List<AspectRatioItem>? CustomAspectRatios { get; set; }
         // Older settings files lack these; the defaults apply to them.
+        public List<string>? RecentAspectRatioIds { get; set; }
         public bool CropAfterPerspective { get; set; } = true;
         public ExportPreferences? Export { get; set; }
     }
