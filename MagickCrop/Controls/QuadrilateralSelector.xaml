@@ -28,6 +28,8 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Button
+                            AutomationProperties.HelpText="{Binding Description}"
+                            AutomationProperties.Name="{Binding Name}"
                             Click="QuadrilateralItem_Click"
                             MouseEnter="QuadrilateralItem_MouseEnter"
                             MouseLeave="QuadrilateralItem_MouseLeave"
