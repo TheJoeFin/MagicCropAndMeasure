@@ -1,4 +1,6 @@
+using MagickCrop.Workspace;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace MagickCrop.Tests;
@@ -34,4 +36,14 @@ internal static class WpfTestDispatcher
 
     internal static void Run(Func<Task> test) =>
         Ui.Value.InvokeAsync(test).Task.Unwrap().GetAwaiter().GetResult();
+
+    internal static Grid DetachShellRoot(WorkspaceShell shell)
+    {
+        var root = shell.ShellRoot;
+        shell.Content = null;
+        var shellPanel = (DockPanel)root.Children[0];
+        shellPanel.Children.Remove(shellPanel.Children.OfType<Wpf.Ui.Controls.TitleBar>().Single());
+        root.DataContext = shell;
+        return root;
+    }
 }

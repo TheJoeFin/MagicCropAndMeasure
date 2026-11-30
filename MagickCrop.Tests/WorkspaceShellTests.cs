@@ -124,7 +124,7 @@ public sealed class WorkspaceShellTests
             string scratch = Directory.CreateTempSubdirectory("MagickCrop-CompactChrome-").FullName;
             string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
             var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
-            var root = DetachShellRoot(shell);
+            var root = WpfTestDispatcher.DetachShellRoot(shell);
             root.Width = shell.MinWidth;
             root.Height = shell.MinHeight;
             using var source = new HwndSource(new HwndSourceParameters("Compact workspace chrome", 1180, 820) { WindowStyle = 0 });
@@ -245,7 +245,7 @@ public sealed class WorkspaceShellTests
             string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
             var settings = new AppSettingsService(scratch) { DefaultAspectRatioId = "original" };
             var shell = new WorkspaceShell(new WorkspaceStorage(scratch), settings);
-            var root = DetachShellRoot(shell);
+            var root = WpfTestDispatcher.DetachShellRoot(shell);
             root.Width = shell.MinWidth;
             root.Height = shell.MinHeight;
             using var source = new HwndSource(new HwndSourceParameters("Tool options strip", 1180, 820) { WindowStyle = 0 });
@@ -493,7 +493,7 @@ public sealed class WorkspaceShellTests
             var storage = new WorkspaceStorage(scratch);
             var shell = new WorkspaceShell(storage);
             var dock = shell.DockHost;
-            var root = DetachShellRoot(shell);
+            var root = WpfTestDispatcher.DetachShellRoot(shell);
             root.Width = 1180;
             root.Height = 820;
             using var source = new HwndSource(new HwndSourceParameters("Clean photo", 1180, 820) { WindowStyle = 0 });
@@ -1367,13 +1367,4 @@ public sealed class WorkspaceShellTests
         writer.Write("{}");
     }
 
-    private static Grid DetachShellRoot(WorkspaceShell shell)
-    {
-        var root = shell.ShellRoot;
-        shell.Content = null;
-        var shellPanel = (DockPanel)root.Children[0];
-        shellPanel.Children.Remove(shellPanel.Children.OfType<Wpf.Ui.Controls.TitleBar>().Single());
-        root.DataContext = shell;
-        return root;
-    }
 }
