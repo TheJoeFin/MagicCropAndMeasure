@@ -11,6 +11,52 @@ namespace MagickCrop.Tests;
 public sealed class ExportOptionsTests
 {
     [TestMethod]
+    public void ExportOptionsStartFromTheRememberedChoicesAndReportNewOnes()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            var remembered = new MagickCrop.Services.ExportPreferences
+            {
+                Format = "Jpg", Quality = 64, IncludeMarkup = true, IncludeMeasurements = false
+            };
+            var estimated = new TaskCompletionSource<SaveOptions>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dialog = new SaveOptionsDialog(400, 200, (options, _) =>
+            {
+                estimated.TrySetResult(options);
+                return Task.FromResult(1024L);
+            }, remembered);
+            using var host = new HwndSource(new HwndSourceParameters("Remembered export options", 600, 440) { WindowStyle = 0 });
+            host.RootVisual = dialog;
+            await dialog.Dispatcher.InvokeAsync(dialog.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            try
+            {
+                Assert.AreEqual(MagickFormat.Jpg, ((FormatItem)dialog.FormatComboBox.SelectedItem).Format);
+                Assert.AreEqual(Visibility.Visible, dialog.QualityGrid.Visibility);
+                Assert.AreEqual("64%", dialog.QualityValueText.Text);
+                Assert.IsTrue(dialog.IncludeMarkupCheckBox.IsChecked == true);
+                Assert.IsFalse(dialog.IncludeMeasurementsCheckBox.IsChecked == true);
+                Assert.IsTrue(dialog.SaveButton.IsDefault, "Enter should confirm the export options.");
+
+                var options = await estimated.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                Assert.AreEqual((MagickFormat.Jpg, ".jpg", 64), (options.Format, options.Extension, options.Quality));
+                Assert.IsTrue(options.IncludeMarkup && !options.IncludeMeasurements && !options.Resize);
+
+                dialog.FormatComboBox.SelectedItem = dialog.FormatComboBox.Items.OfType<FormatItem>()
+                    .Single(format => format.Format == MagickFormat.WebP);
+                dialog.IncludeMeasurementsCheckBox.IsChecked = true;
+                var choices = dialog.RememberedChoices;
+                Assert.AreEqual(("WebP", 64, true, true),
+                    (choices.Format, choices.Quality, choices.IncludeMarkup, choices.IncludeMeasurements));
+            }
+            finally
+            {
+                await dialog.SettleSizeEstimateAsync();
+                host.RootVisual = null;
+            }
+        });
+    }
+
+    [TestMethod]
     public void ExportOptionsLinkDimensionsOnlyWhenLockedAndSendTheSelectedLayersAndFormat()
     {
         WpfTestDispatcher.Run(async () =>

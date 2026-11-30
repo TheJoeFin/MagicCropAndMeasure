@@ -35,7 +35,8 @@ public partial class SaveOptionsDialog : UserControl
     public SaveOptionsDialog(
         double imageWidth,
         double imageHeight,
-        Func<SaveOptions, CancellationToken, Task<long>> estimateFileSizeAsync)
+        Func<SaveOptions, CancellationToken, Task<long>> estimateFileSizeAsync,
+        Services.ExportPreferences? remembered = null)
     {
         InitializeComponent();
         this.estimateFileSizeAsync = estimateFileSizeAsync;
@@ -73,7 +74,45 @@ public partial class SaveOptionsDialog : UserControl
             IncludeMarkup = false,
             IncludeMeasurements = false
         };
+
+        if (remembered is not null)
+            ApplyRemembered(remembered);
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Escape || FormatComboBox.IsDropDownOpen)
+                return;
+            e.Handled = true;
+            CancelButton_Click(this, e);
+        };
     }
+
+    // The change handlers ignore events before Loaded, so the controls and Options are set together here.
+    private void ApplyRemembered(Services.ExportPreferences remembered)
+    {
+        FormatItem format = _formats.FirstOrDefault(item => item.Format == remembered.MagickFormat) ?? _formats[0];
+        FormatComboBox.SelectedItem = format;
+        Options.Format = format.Format;
+        Options.Extension = format.Extension;
+        QualityGrid.Visibility = format.SupportsQuality ? Visibility.Visible : Visibility.Collapsed;
+
+        int quality = Math.Clamp(remembered.Quality, (int)QualitySlider.Minimum, (int)QualitySlider.Maximum);
+        QualitySlider.Value = quality;
+        QualityValueText.Text = $"{quality}%";
+        Options.Quality = quality;
+
+        IncludeMarkupCheckBox.IsChecked = Options.IncludeMarkup = remembered.IncludeMarkup;
+        IncludeMeasurementsCheckBox.IsChecked = Options.IncludeMeasurements = remembered.IncludeMeasurements;
+    }
+
+    /// <summary>The choices worth offering again; size is specific to this image.</summary>
+    internal Services.ExportPreferences RememberedChoices => new()
+    {
+        Format = Options.Format.ToString(),
+        Quality = Options.Quality,
+        IncludeMarkup = Options.IncludeMarkup,
+        IncludeMeasurements = Options.IncludeMeasurements
+    };
 
     private void SaveOptionsDialog_Loaded(object sender, RoutedEventArgs e) => ScheduleSizeEstimate();
 

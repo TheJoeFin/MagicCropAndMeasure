@@ -1235,6 +1235,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
             var renders = new AnnotatedExportCache((markup, measurements) => snapshot is null
                 ? RenderImageWithSelectedOverlays(width, height, markup, measurements)
                 : RenderDocumentSnapshot(snapshot, width, height, markup, measurements));
+            var (hasMarkup, hasMeasurements) = OverlayContent((snapshot?.CreatePackage() ?? BuildCurrentPackage()).Measurements);
+            ExportPreferences remembered = appSettings.Export;
 
             // Create and show save options dialog in a window
             SaveOptionsDialog saveOptionsDialog = new(
@@ -1244,7 +1246,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
                     options,
                     imagePath,
                     renders,
-                    cancellationToken));
+                    cancellationToken),
+                remembered.ForDocument(hasMarkup, hasMeasurements));
             Window dialogWindow = new()
             {
                 Title = "Save Options",
@@ -1267,6 +1270,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
             }
 
             SaveOptions options = saveOptionsDialog.Options;
+            // Offer the same format and layers next time, even if the file picker is then canceled.
+            appSettings.Export = remembered.After(saveOptionsDialog.RememberedChoices, hasMarkup, hasMeasurements);
+            appSettings.Save();
 
             // Configure save file dialog based on selected format
             SaveFileDialog saveFileDialog = new()
@@ -1303,6 +1309,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
             // Store the saved path for the open folder button
             ViewModel.SavedPath = correctedImageFileName;
+            WorkspaceNoticeRaised?.Invoke(this,
+                ($"Exported {System.IO.Path.GetFileName(correctedImageFileName)}.", InfoBarSeverity.Informational));
         }
         catch (Exception ex)
         {
@@ -1313,6 +1321,14 @@ public partial class EditorSurface : UserControl, IMainWindowView
             SetUiForCompletedTask();
         }
     }
+
+    /// <summary>Which export layers have anything to draw. Measurements include guides, construction and measured ink.</summary>
+    internal static (bool Markup, bool Measurements) OverlayContent(MeasurementCollection overlays) => (
+        overlays.MarkupShapes.Count + overlays.MarkupTexts.Count + overlays.MarkupStrokes.Count > 0,
+        overlays.DistanceMeasurements.Count + overlays.AngleMeasurements.Count + overlays.RectangleMeasurements.Count +
+        overlays.CircleMeasurements.Count + overlays.PolygonMeasurements.Count + overlays.VerticalLines.Count +
+        overlays.HorizontalLines.Count + overlays.Constructions.Count + overlays.InkStrokes.Count +
+        overlays.StrokeInfos.Count > 0);
 
     private static async Task<long> EstimateSavedImageSizeAsync(
         SaveOptions options,

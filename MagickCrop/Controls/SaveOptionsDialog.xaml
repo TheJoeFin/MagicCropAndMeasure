@@ -183,7 +183,8 @@
                 x:Name="SaveButton"
                 Appearance="Primary"
                 Click="SaveButton_Click"
-                Content="Save" />
+                Content="Save"
+                IsDefault="True" />
         </StackPanel>
     </Grid>
 </UserControl>

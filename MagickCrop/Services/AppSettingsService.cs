@@ -25,6 +25,15 @@ public class AppSettingsService
     /// <summary>Named custom aspect ratios saved for future transforms.</summary>
     public List<AspectRatioItem> CustomAspectRatios { get; set; } = [];
 
+    /// <summary>
+    /// Whether perspective correction crops to the corrected outline (and calibrates from a real-world
+    /// ratio). Without the crop the result keeps the stretched surroundings, which is rarely wanted.
+    /// </summary>
+    public bool CropAfterPerspective { get; set; } = true;
+
+    /// <summary>The export choices last confirmed, offered again next time.</summary>
+    public ExportPreferences Export { get; set; } = new();
+
     public AppSettingsService() : this(AppProfile.DataRoot)
     {
     }
@@ -58,6 +67,8 @@ public class AppSettingsService
                 .GroupBy(item => item.Id, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .ToList() ?? [];
+            CropAfterPerspective = saved.CropAfterPerspective;
+            Export = saved.Export?.Normalized() ?? new();
         }
         catch (Exception)
         {
@@ -75,6 +86,8 @@ public class AppSettingsService
                 ShowMiniMap = ShowMiniMap,
                 DefaultAspectRatioId = DefaultAspectRatioId,
                 CustomAspectRatios = CustomAspectRatios,
+                CropAfterPerspective = CropAfterPerspective,
+                Export = Export,
             };
 
             File.WriteAllText(_settingsPath, JsonSerializer.Serialize(dto));
@@ -91,5 +104,49 @@ public class AppSettingsService
         public bool ShowMiniMap { get; set; } = true;
         public string? DefaultAspectRatioId { get; set; }
         public List<AspectRatioItem>? CustomAspectRatios { get; set; }
+        // Older settings files lack these; the defaults apply to them.
+        public bool CropAfterPerspective { get; set; } = true;
+        public ExportPreferences? Export { get; set; }
     }
+}
+
+/// <summary>Remembered export dialog choices. Size is per image, so it is not kept.</summary>
+public sealed class ExportPreferences
+{
+    public string Format { get; set; } = nameof(ImageMagick.MagickFormat.Png);
+    public int Quality { get; set; } = 90;
+    public bool IncludeMarkup { get; set; }
+    public bool IncludeMeasurements { get; set; }
+
+    internal ImageMagick.MagickFormat MagickFormat =>
+        Enum.TryParse(Format, out ImageMagick.MagickFormat format) ? format : ImageMagick.MagickFormat.Png;
+
+    internal ExportPreferences Normalized() => new()
+    {
+        Format = MagickFormat.ToString(),
+        Quality = Math.Clamp(Quality, 1, 100),
+        IncludeMarkup = IncludeMarkup,
+        IncludeMeasurements = IncludeMeasurements
+    };
+
+    /// <summary>
+    /// The choices to offer for one document. A remembered layer is offered only when the document has
+    /// that layer, because including any layer re-renders the image instead of writing its raster.
+    /// </summary>
+    internal ExportPreferences ForDocument(bool hasMarkup, bool hasMeasurements) => new()
+    {
+        Format = Format,
+        Quality = Quality,
+        IncludeMarkup = IncludeMarkup && hasMarkup,
+        IncludeMeasurements = IncludeMeasurements && hasMeasurements
+    };
+
+    /// <summary>What to remember after an export. A layer the document lacked keeps its earlier choice.</summary>
+    internal ExportPreferences After(ExportPreferences chosen, bool hasMarkup, bool hasMeasurements) => new()
+    {
+        Format = chosen.Format,
+        Quality = chosen.Quality,
+        IncludeMarkup = hasMarkup ? chosen.IncludeMarkup : IncludeMarkup,
+        IncludeMeasurements = hasMeasurements ? chosen.IncludeMeasurements : IncludeMeasurements
+    };
 }
