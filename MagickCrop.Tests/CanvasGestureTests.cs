@@ -1,4 +1,5 @@
 using ImageMagick;
+using MagickCrop.Behaviors;
 using MagickCrop.Controls;
 using MagickCrop.Helpers;
 using MagickCrop.Models;
@@ -201,6 +202,53 @@ public sealed partial class CanvasGestureTests
             Assert.IsTrue(release.Handled);
             Assert.IsNull(editor.Cursor);
             return Task.CompletedTask;
+        });
+    }
+
+    [TestMethod]
+    [DataRow("MarkupPen")]
+    [DataRow("MeasureInk")]
+    public void FingerPanAndPinchNavigateWithoutChangingTheActiveInkTool(string tool)
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateLandmarks(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var gesture = new Gesture(editor);
+            await shell.Run.ExecuteAsync(tool);
+            editor.UpdateLayout();
+            var snapshot = tab.Session.Snapshot;
+            var ink = tool == "MarkupPen" ? editor.MarkupCanvas : editor.DrawingCanvas;
+            Assert.IsTrue(ink.IsHitTestVisible);
+            Assert.IsTrue(editor.IsCanvasNavigationTouch(TabletDeviceType.Touch, ink));
+            Assert.IsFalse(editor.IsCanvasNavigationTouch(TabletDeviceType.Stylus, ink));
+            Assert.IsFalse(editor.IsCanvasNavigationTouch(null, ink));
+            Assert.IsFalse(editor.IsCanvasNavigationTouch(TabletDeviceType.Touch, editor.CanvasMiniMap));
+
+            Point anchor = gesture.Image(80, 64);
+            Point center = editor.ShapeCanvas.TranslatePoint(anchor, editor.MainGrid);
+            Vector origin = Translation(editor);
+            double scale = editor.canvasScale.ScaleX;
+
+            Vector pan = new(30, 20);
+            PinchZoomBehavior.ApplyDelta(editor.MainGrid, center + pan, pan, deltaScale: 1);
+            AssertVector(origin + pan, Translation(editor));
+            Assert.AreEqual(scale, editor.canvasScale.ScaleX, 1e-9);
+
+            PinchZoomBehavior.ApplyDelta(editor.MainGrid, center + pan, default, deltaScale: 1.25);
+            Assert.AreEqual(scale * 1.25, editor.canvasScale.ScaleX, 1e-9);
+            AssertPoint(center + pan, editor.ShapeCanvas.TranslatePoint(anchor, editor.MainGrid), "The image under the pinch center stays put.");
+
+            for (int i = 0; i < 60; i++)
+                editor.OnCanvasWheel(gesture.At(anchor), 120);
+            Assert.AreEqual(10, editor.canvasScale.ScaleX, 1e-9);
+            PinchZoomBehavior.ApplyDelta(editor.MainGrid, center + pan, pan, deltaScale: 1);
+            Assert.AreEqual(10, editor.canvasScale.ScaleX, 1e-9, "Panning must not clamp the zoom set by the mouse wheel.");
+
+            editor.FlushDocumentEdits();
+            Assert.IsEmpty(ink.Strokes);
+            Assert.AreSame(snapshot, tab.Session.Snapshot, "Touch navigation must not add an undo entry.");
+            Assert.IsTrue(ink.IsHitTestVisible && ink.IsEnabled);
         });
     }
 

@@ -30,6 +30,7 @@ internal sealed class WorkspaceDockHost
     internal WorkspaceDockHost(DockingManager dock, IEnumerable<WorkspacePane> registry)
     {
         this.dock = dock;
+        WorkspaceDockSplitter.Enable(dock);
         panes = registry.ToDictionary(pane => pane.Id, StringComparer.Ordinal);
         Tabs = new(tabs);
         Panes = panes.Values.ToArray();

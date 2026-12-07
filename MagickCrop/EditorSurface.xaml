@@ -139,6 +139,7 @@
             ClipToBounds="True"
             IsManipulationEnabled="True"
             PreviewMouseDown="MainGrid_PreviewMouseDown"
+            PreviewMouseMove="MainGrid_PreviewMouseMove"
             PreviewMouseUp="MainGrid_PreviewMouseUp"
             PreviewMouseWheel="ShapeCanvas_PreviewMouseWheel">
             <Grid.ContextMenu>
@@ -177,19 +178,19 @@
                         AutomationProperties.Name="Document image"
                         MouseDown="ShapeCanvas_MouseDown"
                         Stretch="Uniform" />
-                    <InkCanvas
+                    <c:NavigationInkCanvas
                         x:Name="DrawingCanvas"
                         Background="Transparent"
                         IsEnabled="False"
                         IsHitTestVisible="False"
                         StrokeCollected="DrawingCanvas_StrokeCollected" />
-                    <InkCanvas
+                    <c:NavigationInkCanvas
                         x:Name="EraseMaskCanvas"
                         Background="Transparent"
                         IsEnabled="False"
                         IsHitTestVisible="False"
                         Visibility="Collapsed" />
-                    <InkCanvas
+                    <c:NavigationInkCanvas
                         x:Name="MarkupCanvas"
                         Background="Transparent"
                         IsEnabled="False"
@@ -208,7 +209,6 @@
                         VerticalAlignment="Bottom"
                         Background="#0066FF"
                         Cursor="SizeAll"
-                        IsManipulationEnabled="True"
                         MouseDown="ImageResizeGrip_MouseDown"
                         ToolTip="Resize handle"
                         Visibility="Hidden" />

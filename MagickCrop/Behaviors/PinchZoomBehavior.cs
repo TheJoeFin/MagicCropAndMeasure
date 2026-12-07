@@ -110,21 +110,26 @@ public static class PinchZoomBehavior
     {
         if (sender is not FrameworkElement host) return;
 
-        FrameworkElement? zoomElement = GetZoomElement(host) ?? host;
-        if (zoomElement is null) return;
+        ApplyDelta(host, e.ManipulationOrigin, e.DeltaManipulation.Translation, e.DeltaManipulation.Scale.X);
+        e.Handled = true;
+    }
 
-        EnsureTransforms(zoomElement, out ScaleTransform? scale, out TranslateTransform? translate, out _);
+    internal static void ApplyDelta(FrameworkElement host, Point originInHost, Vector translation, double deltaScale)
+    {
+        FrameworkElement zoomElement = GetZoomElement(host) ?? host;
+        EnsureTransforms(zoomElement, out ScaleTransform scale, out TranslateTransform translate, out _);
 
         double minScale = Math.Max(0.01, GetMinScale(host));
         double maxScale = Math.Max(minScale, GetMaxScale(host));
 
         // 1) Apply pan in host units (matches TranslateTransform units)
-        Vector trans = e.DeltaManipulation.Translation;
-        translate.X += trans.X;
-        translate.Y += trans.Y;
+        translate.X += translation.X;
+        translate.Y += translation.Y;
+
+        if (!double.IsFinite(deltaScale) || deltaScale <= 0 || deltaScale == 1)
+            return;
 
         // 2) Compute the content point currently under the gesture origin (host -> content)
-        Point originInHost = e.ManipulationOrigin;
         Point contentPointUnderOrigin;
         try
         {
@@ -138,9 +143,6 @@ public static class PinchZoomBehavior
         }
 
         // 3) Apply zoom with clamping (uniform)
-        double deltaScale = e.DeltaManipulation.Scale.X;
-        if (double.IsNaN(deltaScale) || deltaScale <= 0) deltaScale = 1.0;
-
         double currentScale = scale.ScaleX;
         double targetScale = Math.Clamp(currentScale * deltaScale, minScale, maxScale);
         double usedScaleFactor = targetScale / currentScale;
@@ -166,8 +168,6 @@ public static class PinchZoomBehavior
                 // ignore transform exceptions
             }
         }
-
-        e.Handled = true;
     }
 
     private static void EnsureTransforms(FrameworkElement element, out ScaleTransform scale, out TranslateTransform translate, out TransformGroup group)

@@ -1,3 +1,4 @@
+using AvalonDock.Controls;
 using AvalonDock.Layout;
 using MagickCrop.Helpers;
 using MagickCrop.Models.MeasurementControls;
@@ -9,6 +10,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -566,6 +568,97 @@ public sealed class WorkspaceShellTests
                 root.UpdateLayout();
                 await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 root.UpdateLayout();
+            }
+        });
+    }
+
+    [TestMethod]
+    [DataRow(Orientation.Horizontal)]
+    [DataRow(Orientation.Vertical)]
+    public void DockSplitterPreviewsInsideTheWindowAndCommitsOnlyCompletedDrags(Orientation orientation)
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-DockSplitter-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var dock = shell.Dock;
+            ((Panel)dock.Parent).Children.Remove(dock);
+            var model = dock.Layout.RootPanel;
+            model.Orientation = orientation;
+            var document = model.Children.OfType<LayoutDocumentPane>().Single();
+            var pane = model.Children.OfType<LayoutAnchorablePane>().Single();
+            pane.DockHeight = new GridLength(244);
+            var decorator = new AdornerDecorator { Child = dock };
+            using var source = new HwndSource(new HwndSourceParameters("Workspace splitter", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                source.RootVisual = decorator;
+                Assert.IsTrue(await shell.OpenAsync(fixture));
+                await LayoutAsync();
+
+                var splitter = dock.LayoutRootPanel.Children.OfType<LayoutGridResizerControl>().Single();
+                bool columns = orientation == Orientation.Horizontal;
+                GridLength PaneSize() => columns ? pane.DockWidth : pane.DockHeight;
+                GridLength DocumentSize() => columns ? document.DockWidth : document.DockHeight;
+                var initialPane = PaneSize();
+                var initialDocument = DocumentSize();
+                int windows = Application.Current.Windows.Count;
+
+                Drag(40, canceled: true);
+                Assert.AreEqual(initialPane, PaneSize());
+                Assert.AreEqual(initialDocument, DocumentSize());
+
+                Drag(-40, canceled: false);
+                await LayoutAsync();
+                Assert.AreEqual(initialPane.Value + 40, PaneSize().Value, 0.5);
+                Assert.IsTrue(DocumentSize().IsStar);
+                Assert.IsLessThan(initialDocument.Value, DocumentSize().Value);
+
+                Drag(5000, canceled: false);
+                await LayoutAsync();
+                Assert.AreEqual(columns ? pane.DockMinWidth : pane.DockMinHeight, PaneSize().Value, 0.5);
+
+                splitter.RaiseEvent(new DragStartedEventArgs(0, 0));
+                Assert.IsNotNull(decorator.AdornerLayer.GetAdorners(splitter));
+                shell.DockHost.Reset();
+                await LayoutAsync();
+                Assert.IsNull(decorator.AdornerLayer.GetAdorners(splitter), "Replacing the layout should remove an active preview.");
+
+                void Drag(double delta, bool canceled)
+                {
+                    try
+                    {
+                        splitter.RaiseEvent(new DragStartedEventArgs(0, 0));
+                        Assert.AreEqual(windows, Application.Current.Windows.Count, "The resize preview must not create a window.");
+                        var preview = decorator.AdornerLayer.GetAdorners(splitter);
+                        Assert.IsNotNull(preview);
+                        Assert.HasCount(1, preview);
+                        Assert.IsFalse(preview[0].IsHitTestVisible);
+                        var before = PaneSize();
+                        splitter.RaiseEvent(new DragDeltaEventArgs(columns ? delta : 0, columns ? 0 : delta));
+                        Assert.AreEqual(before, PaneSize(), "Previewing should not resize the pane before release.");
+                    }
+                    finally
+                    {
+                        splitter.RaiseEvent(new DragCompletedEventArgs(columns ? delta : 0, columns ? 0 : delta, canceled));
+                    }
+                    Assert.IsNull(decorator.AdornerLayer.GetAdorners(splitter), "The preview should be removed when the drag ends.");
+                }
+            }
+            finally
+            {
+                source.RootVisual = null;
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray());
+                shell.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+
+            async Task LayoutAsync()
+            {
+                decorator.UpdateLayout();
+                await decorator.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                decorator.UpdateLayout();
             }
         });
     }

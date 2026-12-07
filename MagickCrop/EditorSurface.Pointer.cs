@@ -1,5 +1,7 @@
+using MagickCrop.Controls;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace MagickCrop;
 
@@ -36,9 +38,39 @@ public partial class EditorSurface
 
     private void ImageResizeGrip_MouseDown(object sender, MouseButtonEventArgs e) => Forward(e, OnResizeGripPointerDown);
 
-    private void MainGrid_PreviewMouseDown(object sender, MouseButtonEventArgs e) => Forward(e, OnViewportPointerDown);
+    private void MainGrid_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!SuppressCanvasTouchMouse(e))
+            Forward(e, OnViewportPointerDown);
+    }
 
-    private void MainGrid_PreviewMouseUp(object sender, MouseButtonEventArgs e) => Forward(e, OnViewportPointerUp);
+    private void MainGrid_PreviewMouseMove(object sender, MouseEventArgs e) => SuppressCanvasTouchMouse(e);
+
+    private void MainGrid_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!SuppressCanvasTouchMouse(e))
+            Forward(e, OnViewportPointerUp);
+    }
+
+    private void ResumeCanvasTouchPromotion(object sender, StylusDownEventArgs e)
+    {
+        if (e.Handled && e.OriginalSource is DependencyObject source)
+            FindAncestor<NavigationInkCanvas>(source)?.ResumeTouchPromotion(e);
+    }
+
+    private bool SuppressCanvasTouchMouse(MouseEventArgs e)
+    {
+        if (!IsCanvasNavigationTouch(e.StylusDevice?.TabletDevice.Type, e.OriginalSource))
+            return false;
+
+        // Some touch contacts also produce legacy mouse messages. They must never enter an edit gesture.
+        e.Handled = true;
+        return true;
+    }
+
+    internal bool IsCanvasNavigationTouch(TabletDeviceType? deviceType, object? source) =>
+        deviceType == TabletDeviceType.Touch && !IsOverCornerNavButton(source) &&
+        source is Visual target && (target == MainGrid || target == ShapeCanvas || ShapeCanvas.IsAncestorOf(target));
 
     private void ShapeCanvas_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

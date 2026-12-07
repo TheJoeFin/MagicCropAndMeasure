@@ -262,6 +262,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         DataContext = ViewModel;
 
         InitializeComponent();
+        MainGrid.AddHandler(Stylus.StylusDownEvent, new StylusDownEventHandler(ResumeCanvasTouchPromotion), handledEventsToo: true);
         EditorDialogs.SetHost(this, Presenter);
         WelcomeMessageModal.OpenRecentProjectAsync = OpenRecentProjectAsync;
         WelcomeMessageModal.PickProjectAsync = LoadMeasurementsPackageFromFile;
