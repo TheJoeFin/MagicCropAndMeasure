@@ -64,6 +64,9 @@ internal static class CanvasGestureMath
         Math.Max(MinimumResizeExtent, start.Width + drag.X),
         Math.Max(MinimumResizeExtent, start.Height + drag.Y));
 
+    internal static double EdgeExtensionPanStep(double gapToViewportEdge) =>
+        14 * Math.Clamp(1 - gapToViewportEdge / 28, 0, 1);
+
     /// <summary>
     /// Projects the dragged display size back onto the full-resolution image, as pixels or as a
     /// percentage of the current size. Returns null until both sizes are positive.

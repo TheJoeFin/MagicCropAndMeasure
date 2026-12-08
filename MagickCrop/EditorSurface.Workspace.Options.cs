@@ -119,6 +119,13 @@ public partial class EditorSurface
             OptionFlyout("Scale overlays", overlayOptions, SymbolRegular.Layer24));
         AddActions(ResizeButtonsPanel, ApplyResizeButton, CancelResizeButton);
 
+        AddGroup(options, EdgeExtensionButtonPanel, Caption("Left"),
+            CompactInput(EdgeExtensionLeftBox, 60, "Left extension in pixels"), Caption("Top"),
+            CompactInput(EdgeExtensionTopBox, 60, "Top extension in pixels"), Caption("Right"),
+            CompactInput(EdgeExtensionRightBox, 60, "Right extension in pixels"), Caption("Bottom"),
+            CompactInput(EdgeExtensionBottomBox, 60, "Bottom extension in pixels"));
+        AddActions(EdgeExtensionButtonPanel, ApplyEdgeExtensionButton, CancelEdgeExtensionButton);
+
         AddGroup(options, RotateControlsPanel,
             CompactInput(RotateAngleNumberBox, 78, "Rotation angle in degrees"),
             CompactSlider(RotateAngleSlider, "Rotation angle"),
@@ -195,6 +202,7 @@ public partial class EditorSurface
             WorkspaceAction.TriFold => "Place the four corner markers and four fold markers.",
             WorkspaceAction.UnWarp => "Place the corners, then drag the green midpoint handles to match the curved edges.",
             WorkspaceAction.EdgeCorrection => "Click near a wavy edge to add points that snap to the edge.",
+            WorkspaceAction.EdgeExtension => "Drag the handles outward, or type pixels for each side.",
             WorkspaceAction.GridStraighten => "Drag the grid intersections onto features, then apply to straighten.",
             WorkspaceAction.ObjectErase => "Paint over the objects to remove, then apply.",
             _ => null

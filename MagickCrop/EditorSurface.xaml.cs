@@ -274,6 +274,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         {
             UpdateMiniMap();
             UpdateConstructionImageBounds();
+            UpdateEdgeExtensionPreview();
         };
         Loaded += EditorSurface_Loaded;
         Unloaded += EditorSurface_Unloaded;
@@ -358,6 +359,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void EditorSurface_Unloaded(object sender, RoutedEventArgs e)
     {
+        EndEdgeExtensionDrag();
         ImageSourceDescriptor?.RemoveValueChanged(MainImage, MainImageSourceChanged);
     }
 
@@ -404,6 +406,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void MainGrid_LostMouseCapture(object sender, MouseEventArgs e)
     {
+        if (e.OriginalSource == MainGrid)
+            EndEdgeExtensionDrag();
         if (draggingMode == DraggingMode.Panning)
         {
             draggingMode = DraggingMode.None;
@@ -477,6 +481,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     internal void OnPointerMove(CanvasPointerEvent e)
     {
+        if (TryMoveEdgeExtension(e))
+            return;
+
         if (isAdornerRotatingDrag)
         {
             e.Handled = true;
@@ -2603,6 +2610,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
             return;
 
         UpdateTransformVisualScale();
+        UpdateEdgeExtensionVisualScale();
         UpdateCanvasNavigationUi();
         UpdateMiniMap();
         ReportWorkspaceViewport();
@@ -2676,6 +2684,12 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private bool TryGetActiveTransformBounds(out Rect bounds)
     {
+        if (EdgeExtensionOverlay.Visibility == Visibility.Visible && !edgeExtensionPreviewBounds.IsEmpty)
+        {
+            bounds = edgeExtensionPreviewBounds;
+            return true;
+        }
+
         Ellipse[] corners = [TopLeft, TopRight, BottomRight, BottomLeft];
         if (corners.All(handle => handle.Visibility == Visibility.Visible))
         {
@@ -2760,6 +2774,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     internal void OnViewportPointerDown(CanvasPointerEvent e)
     {
+        if (TryBeginEdgeExtensionDrag(e))
+            return;
+
         if (IsOverMiniMap(e.OriginalSource) || IsOverCornerNavButton(e.OriginalSource))
             return;
 
@@ -2953,6 +2970,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     internal void OnViewportPointerUp(CanvasPointerEvent e)
     {
+        if (TryFinishEdgeExtensionDrag(e))
+            return;
+
         if (e.ChangedButton != MouseButton.Middle || draggingMode != DraggingMode.Panning)
             return;
 
@@ -3193,6 +3213,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void ShowCroppingControls()
     {
+        HideEdgeExtensionControls();
         HideResizeControls();
         HideTransformControls();
         HideTriFoldControls();
@@ -3445,6 +3466,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void ShowTransformControls()
     {
+        HideEdgeExtensionControls();
         HideCroppingControls();
         HideResizeControls();
         HideTriFoldControls();
@@ -3495,6 +3517,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private void ShowTriFoldControls()
     {
         Debug.WriteLine($"[TriFold] ShowTriFoldControls called. Stack: {Environment.StackTrace}");
+        HideEdgeExtensionControls();
         HideCroppingControls();
         HideTransformControls();
         HideResizeControls();
@@ -3832,6 +3855,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void ShowUnWarpControls()
     {
+        HideEdgeExtensionControls();
         HideCroppingControls();
         HideTransformControls();
         HideResizeControls();
@@ -4056,6 +4080,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void ShowEdgeCorrectionControls()
     {
+        HideEdgeExtensionControls();
         HideCroppingControls();
         HideTransformControls();
         HideResizeControls();
@@ -4339,6 +4364,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void ShowGridStraightenControls()
     {
+        HideEdgeExtensionControls();
         HideCroppingControls();
         HideTransformControls();
         HideResizeControls();
@@ -4898,6 +4924,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void ShowResizeControls()
     {
+        HideEdgeExtensionControls();
         HideCroppingControls();
         HideTransformControls();
         HideTriFoldControls();
@@ -6301,6 +6328,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
     /// </summary>
     private void ResetTransientState()
     {
+        HideEdgeExtensionControls();
         CancelMeasurementPlacement();
         // --- Cancel any active placement / creation state ---
         isCreatingMeasurement = false;
@@ -6859,6 +6887,11 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private void FluentWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         bool typingInTextBox = Keyboard.FocusedElement is TextBoxBase;
+        if (geometryTool == CanvasTool.EdgeExtension && ViewModel.IsBusy)
+        {
+            e.Handled = true;
+            return;
+        }
         if (documentSession is not null)
         {
             if (typingInTextBox || ViewModel.IsBusy || workspaceClosePending)
@@ -6951,6 +6984,13 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         if (e.Key == Key.Escape)
         {
+            if (geometryTool == CanvasTool.EdgeExtension)
+            {
+                HideEdgeExtensionControls();
+                e.Handled = true;
+                return;
+            }
+
             // Escape while editing a markup text cancels just that edit
             foreach (MarkupTextControl control in markupTextControls.ToList())
             {
@@ -7070,6 +7110,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (enable)
         {
             // Hide other panels that conflict
+            HideEdgeExtensionControls();
             HideCroppingControls();
             HideTransformControls();
             HideResizeControls();
@@ -7595,6 +7636,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
     {
         if (e.Source is not TabControl || documentSession is not null)
             return;
+
+        if (geometryTool == CanvasTool.EdgeExtension && TransformTabItem?.IsSelected != true)
+            HideEdgeExtensionControls();
 
         bool measurementTabActive = MeasureTabItem?.IsSelected == true;
         bool markupTabActive = MarkupTabItem?.IsSelected == true;

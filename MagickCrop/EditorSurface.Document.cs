@@ -358,6 +358,7 @@ public partial class EditorSurface
 
     internal void CancelWorkspaceGesture()
     {
+        EndEdgeExtensionDrag();
         if (isEdgeCorrectionSpacePanning || isGridStraightenSpacePanning)
         {
             isEdgeCorrectionSpacePanning = false;

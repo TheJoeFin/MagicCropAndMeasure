@@ -157,6 +157,7 @@ public partial class EditorSurface
             CanvasTool.Crop => ApplyCropButton,
             CanvasTool.Perspective => ApplyTransformButton,
             CanvasTool.Resize => ApplyResizeButton,
+            CanvasTool.EdgeExtension => ApplyEdgeExtensionButton,
             CanvasTool.TriFold => ApplyTriFoldButton,
             CanvasTool.UnWarp => ApplyUnWarpButton,
             CanvasTool.EdgeCorrection => ApplyEdgeCorrectionButton,
@@ -288,6 +289,9 @@ public partial class EditorSurface
             case WorkspaceAction.Resize:
                 BeginResize();
                 break;
+            case WorkspaceAction.EdgeExtension:
+                ShowEdgeExtensionControls();
+                break;
             case WorkspaceAction.Perspective:
                 await BeginPerspectiveAsync(source);
                 break;
@@ -329,7 +333,7 @@ public partial class EditorSurface
     }
 
     private static bool IsTransformTool(WorkspaceAction action) => action is WorkspaceAction.Crop or WorkspaceAction.Resize
-        or WorkspaceAction.Perspective or WorkspaceAction.TriFold or WorkspaceAction.UnWarp or WorkspaceAction.EdgeCorrection
+        or WorkspaceAction.EdgeExtension or WorkspaceAction.Perspective or WorkspaceAction.TriFold or WorkspaceAction.UnWarp or WorkspaceAction.EdgeCorrection
         or WorkspaceAction.GridStraighten or WorkspaceAction.PreciseRotate;
 
     internal void RouteWorkspaceKeyDown(object sender, KeyEventArgs e)
@@ -374,6 +378,7 @@ public partial class EditorSurface
         HideTransformControls();
         if (geometryTool == CanvasTool.Resize)
             HideResizeControls();
+        HideEdgeExtensionControls();
         HideTriFoldControls();
         HideUnWarpControls();
         HideEdgeCorrectionControls();
@@ -459,6 +464,7 @@ public partial class EditorSurface
         CanvasTool.MarkupEraser => (WorkspaceAction.MarkupEraser, "Markup eraser"),
         CanvasTool.Crop => (WorkspaceAction.Crop, "Crop"),
         CanvasTool.Resize => (WorkspaceAction.Resize, "Resize"),
+        CanvasTool.EdgeExtension => (WorkspaceAction.EdgeExtension, EdgeExtensionTitle),
         CanvasTool.TriFold => (WorkspaceAction.TriFold, "Tri-fold"),
         CanvasTool.UnWarp => (WorkspaceAction.UnWarp, "Un-warp"),
         CanvasTool.EdgeCorrection => (WorkspaceAction.EdgeCorrection, "Edge correction"),

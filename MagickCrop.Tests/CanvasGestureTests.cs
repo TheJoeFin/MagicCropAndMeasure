@@ -6,6 +6,7 @@ using MagickCrop.Models;
 using MagickCrop.Models.MeasurementControls;
 using MagickCrop.Workspace;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using static MagickCrop.Tests.TestRaster;
@@ -23,6 +24,117 @@ namespace MagickCrop.Tests;
 public sealed partial class CanvasGestureTests
 {
     private const double SourceWidth = 160;
+
+    [TestMethod]
+    public void EdgeExtensionGizmosMoveEachSideAndApplyThePreviewedCanvas()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateLandmarks(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var gesture = new Gesture(editor);
+            var original = tab.Session.Snapshot;
+            await shell.Run.ExecuteAsync("EdgeExtension");
+            editor.UpdateLayout();
+
+            Point origin = editor.MainImage.TranslatePoint(new Point(), editor.ShapeCanvas);
+            double unitsX = editor.MainImage.ActualWidth / 160;
+            double unitsY = editor.MainImage.ActualHeight / 128;
+            Point initialLeft = HandleCenter(editor.EdgeExtensionLeftHandle);
+            Assert.AreEqual(Visibility.Visible, editor.EdgeExtensionOverlay.Visibility);
+            var viewportPoint = editor.ShapeCanvas.TranslatePoint(initialLeft, editor.MainGrid);
+            Assert.AreSame(editor.EdgeExtensionLeftHandle, editor.MainGrid.InputHitTest(viewportPoint),
+                "The handle on the image boundary must really hit-test.");
+            editor.OnCanvasWheel(gesture.At(initialLeft), 120);
+
+            Drag(editor.EdgeExtensionLeftHandle, new Vector(-17 * unitsX, 45));
+            Drag(editor.EdgeExtensionTopHandle, new Vector(33, -13 * unitsY));
+            Drag(editor.EdgeExtensionRightHandle, new Vector(23 * unitsX, -25));
+            Drag(editor.EdgeExtensionRightHandle, new Vector(-50 * unitsX, 28));
+            Drag(editor.EdgeExtensionBottomHandle, new Vector(19, 9 * unitsY));
+
+            Assert.AreEqual(("17", "13", "0", "9"), (editor.EdgeExtensionLeftBox.Text, editor.EdgeExtensionTopBox.Text,
+                editor.EdgeExtensionRightBox.Text, editor.EdgeExtensionBottomBox.Text));
+            editor.EdgeExtensionRightBox.Text = "11";
+            var outline = editor.EdgeExtensionOutline;
+            AssertPoint(origin - new Vector(17 * unitsX, 13 * unitsY), new Point(Canvas.GetLeft(outline), Canvas.GetTop(outline)));
+            Assert.AreEqual((160 + 17 + 11) * unitsX, outline.Width, 0.01);
+            Assert.AreEqual((128 + 13 + 9) * unitsY, outline.Height, 0.01);
+            Assert.AreEqual(origin.X + (160 + 11) * unitsX, HandleCenter(editor.EdgeExtensionRightHandle).X, 0.01);
+            await shell.Run.ExecuteAsync("FitTransform");
+            editor.UpdateLayout();
+            var topHandle = editor.EdgeExtensionTopHandle;
+            viewportPoint = editor.ShapeCanvas.TranslatePoint(HandleCenter(topHandle), editor.MainGrid);
+            Assert.AreSame(topHandle, editor.MainGrid.InputHitTest(viewportPoint),
+                "The fitted handle remains usable outside the original image.");
+            editor.FlushDocumentEdits();
+            Assert.AreSame(original, tab.Session.Snapshot, "Dragging is a preview until Apply.");
+
+            await shell.Run.ExecuteAsync("ApplyTool");
+            await WaitForEditAsync(tab, original);
+            Assert.AreEqual(Visibility.Collapsed, editor.EdgeExtensionOverlay.Visibility);
+            using var raster = new MagickImage(tab.Session.Snapshot.ImagePath);
+            Assert.AreEqual((188u, 150u), (raster.Width, raster.Height));
+            AssertPixel(raster, 40 + 17, 36 + 13, MagickColors.Red);
+            await shell.Run.ExecuteAsync("Undo");
+            Assert.AreSame(original, tab.Session.Snapshot);
+
+            void Drag(FrameworkElement handle, Vector delta)
+            {
+                Point start = HandleCenter(handle) + new Vector(2, -3);
+                var press = gesture.At(start, left: true, changed: MouseButton.Left, source: handle);
+                editor.OnViewportPointerDown(press);
+                Assert.IsTrue(press.Handled);
+                gesture.Drag(start + delta * 0.5);
+                editor.OnViewportPointerUp(gesture.At(start + delta, changed: MouseButton.Left));
+            }
+        });
+    }
+
+    [TestMethod]
+    public void EdgeExtensionPansAtTheViewportEdgeAndStopsWhenCaptureIsLost()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateLandmarks(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var gesture = new Gesture(editor);
+            var original = tab.Session.Snapshot;
+            await shell.Run.ExecuteAsync("EdgeExtension");
+
+            var handle = editor.EdgeExtensionRightHandle;
+            Point start = HandleCenter(handle);
+            var press = gesture.At(start, left: true, changed: MouseButton.Left, source: handle);
+            editor.PointerCapture = _ => false;
+            editor.OnViewportPointerDown(press);
+            gesture.Drag(start + new Vector(12, 0));
+            Assert.AreEqual("0", editor.EdgeExtensionRightBox.Text);
+
+            editor.PointerCapture = _ => true;
+            editor.OnViewportPointerDown(press);
+            Point nearEdge = new(editor.MainGrid.ActualWidth - 5, editor.MainGrid.ActualHeight / 2);
+            Point atEdge = editor.MainGrid.TranslatePoint(nearEdge, editor.ShapeCanvas);
+            gesture.Drag(atEdge);
+            int pixelsBeforePan = int.Parse(editor.EdgeExtensionRightBox.Text);
+            Assert.IsGreaterThan(0, pixelsBeforePan);
+            Assert.IsTrue(editor.AdvanceEdgeExtensionPan(nearEdge));
+            Assert.IsGreaterThan(pixelsBeforePan, int.Parse(editor.EdgeExtensionRightBox.Text));
+
+            gesture.Drag(atEdge + new Vector(1_000_000, 0));
+            Assert.AreEqual("32608", editor.EdgeExtensionRightBox.Text, "Dragging clamps to the supported canvas size.");
+            editor.MainGrid.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.LostMouseCaptureEvent });
+            Assert.IsFalse(editor.AdvanceEdgeExtensionPan(nearEdge));
+            gesture.Drag(start);
+            Assert.AreEqual("32608", editor.EdgeExtensionRightBox.Text, "A lost capture ends the drag.");
+            Assert.IsTrue(editor.CancelWorkspaceToolOnEscape());
+            Assert.AreEqual(Visibility.Collapsed, editor.EdgeExtensionOverlay.Visibility);
+            editor.FlushDocumentEdits();
+            Assert.AreSame(original, tab.Session.Snapshot);
+        });
+    }
+
+    private static Point HandleCenter(FrameworkElement handle) =>
+        new(Canvas.GetLeft(handle) + handle.Width / 2, Canvas.GetTop(handle) + handle.Height / 2);
 
     [TestMethod]
     public void PerspectiveCornerDragsSetTheQuadThatApplyCorrects()

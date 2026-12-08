@@ -9,7 +9,7 @@ public partial class EditorSurface
     {
         None, Distance, Angle, Rectangle, Polygon, Circle, HorizontalGuide, VerticalGuide, Ink,
         ConstructionEdge, ConstructionPoint, ConstructionLine, ConstructionBoundary, ConstructionFace,
-        Crop, Resize, Perspective, TriFold, UnWarp, EdgeCorrection, GridStraighten, PreciseRotate,
+        Crop, Resize, EdgeExtension, Perspective, TriFold, UnWarp, EdgeCorrection, GridStraighten, PreciseRotate,
         ObjectErase, Threshold, LocalArea, WhitePicker, BlackPicker,
         MarkupSelect, MarkupPen, MarkupHighlighter, MarkupEraser, MarkupLine, MarkupArrow,
         MarkupRectangle, MarkupEllipse, MarkupText

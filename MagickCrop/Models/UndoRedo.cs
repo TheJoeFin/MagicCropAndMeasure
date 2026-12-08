@@ -91,18 +91,28 @@ public class MagickImageUndoRedoItem : UndoRedoItem
     private readonly Image _image;
     private readonly string _previous;
     private readonly string _next;
+    private readonly Action? _undo;
+    private readonly Action? _redo;
 
     public MagickImageUndoRedoItem(Image image, string previousPath, string nextPath)
+        : this(image, previousPath, nextPath, null, null)
+    {
+    }
+
+    internal MagickImageUndoRedoItem(Image image, string previousPath, string nextPath, Action? undo, Action? redo)
     {
         _image = image;
         _previous = previousPath;
         _next = nextPath;
+        _undo = undo;
+        _redo = redo;
     }
 
     public override string Undo()
     {
         using MagickImage undoImage = new(_previous);
         _image.Source = undoImage.ToBitmapSource();
+        _undo?.Invoke();
         return _previous;
     }
 
@@ -110,6 +120,7 @@ public class MagickImageUndoRedoItem : UndoRedoItem
     {
         using MagickImage redoImage = new(_next);
         _image.Source = redoImage.ToBitmapSource();
+        _redo?.Invoke();
         return _next;
     }
 }

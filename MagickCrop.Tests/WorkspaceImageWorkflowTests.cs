@@ -1,5 +1,6 @@
 using ImageMagick;
 using ImageMagick.Drawing;
+using MagickCrop.Controls;
 using MagickCrop.Helpers;
 using MagickCrop.Models;
 using MagickCrop.Models.MeasurementControls;
@@ -12,6 +13,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using static MagickCrop.Tests.TestRaster;
 using InfoBarSeverity = Wpf.Ui.Controls.InfoBarSeverity;
@@ -485,6 +487,176 @@ public sealed class WorkspaceImageWorkflowTests
             Assert.IsTrue(await shell.SaveAsync(tab, saveAs: true, saveAs));
             var reopened = MagickCropMeasurementPackage.ReadArchive(saveAs, scratch.File("reopened.jpg"));
             AssertResizeLayers(reopened.Measurements, scaleMeasurements, scaleMarkup);
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void EdgeExtensionKeepsCalibratedOverlaysOnTheOriginalPixelsAndCommitsOneEdit(bool large)
+    {
+        using var scratch = new TestDirectory();
+        string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+        WithEditor(scratch, fixture, async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var original = tab.Session.Snapshot;
+            var source = (BitmapSource)editor.MainImage.Source;
+            double unitsX = editor.MainImage.ActualWidth / source.PixelWidth;
+            double unitsY = editor.MainImage.ActualHeight / source.PixelHeight;
+            Point origin = editor.MainImage.TranslatePoint(new Point(), editor.ShapeCanvas);
+            var before = original.CreatePackage().Measurements;
+            const int left = 24, top = 16;
+            int right = large ? 3500 : 9;
+
+            await shell.Run.ExecuteAsync("EdgeExtension");
+            editor.EdgeExtensionLeftBox.Text = left.ToString();
+            editor.EdgeExtensionTopBox.Text = top.ToString();
+            editor.EdgeExtensionRightBox.Text = right.ToString();
+            Assert.AreEqual(WorkspaceAction.EdgeExtension, editor.WorkspaceActiveTool.Action);
+            Assert.IsTrue(editor.CanApplyWorkspaceTool);
+            await shell.Run.ExecuteAsync("ApplyTool");
+            await WaitForEditAsync(tab, original);
+
+            var extended = tab.Session.Snapshot;
+            using (var raster = new MagickImage(extended.ImagePath))
+            {
+                Assert.AreEqual(((uint)(source.PixelWidth + left + right), (uint)(source.PixelHeight + top)),
+                    (raster.Width, raster.Height));
+                using var originalRaster = new MagickImage(original.ImagePath);
+                using var oldPixels = originalRaster.GetPixelsUnsafe();
+                using var newPixels = raster.GetPixelsUnsafe();
+                CollectionAssert.AreEqual(oldPixels.ToShortArray(PixelMapping.RGBA),
+                    newPixels.ToShortArray(left, top, originalRaster.Width, originalRaster.Height, PixelMapping.RGBA));
+            }
+
+            double projection = editor.MainImage.ActualWidth / ((source.PixelWidth + left + right) * unitsX);
+            if (large)
+                Assert.IsLessThan(1, projection, "Very large canvases should shrink their display basis to fit.");
+            else
+                Assert.AreEqual(1, projection, 0.0001);
+            Assert.AreEqual(projection, editor.MainImage.ActualHeight / ((source.PixelHeight + top) * unitsY), 0.0001);
+            Vector offset = (Vector)editor.MainImage.TranslatePoint(
+                new Point(left * unitsX * projection, top * unitsY * projection), editor.ShapeCanvas)
+                - (Vector)origin * projection;
+            AssertLayers(extended.CreatePackage().Measurements);
+            Assert.AreEqual(WorkspaceAction.Pan, editor.WorkspaceActiveTool.Action);
+            await shell.Run.ExecuteAsync("Undo");
+            Assert.AreSame(original, tab.Session.Snapshot);
+            await shell.Run.ExecuteAsync("Redo");
+            Assert.AreSame(extended, tab.Session.Snapshot);
+            AssertLayers(extended.CreatePackage().Measurements);
+
+            string destination = scratch.File("extended.mcm");
+            Assert.IsTrue(await shell.SaveAsync(tab, saveAs: true, destination));
+            AssertLayers(MagickCropMeasurementPackage.ReadArchive(destination, scratch.File("extended.jpg")).Measurements);
+
+            void AssertLayers(MeasurementCollection overlays)
+            {
+                var distance = overlays.DistanceMeasurements.First();
+                var oldDistance = before.DistanceMeasurements.First();
+                AssertPoint(Project(oldDistance.StartPosition), distance.StartPosition);
+                AssertPoint(Project(oldDistance.EndPosition), distance.EndPosition);
+                Assert.AreEqual(oldDistance.ScaleFactor, distance.ScaleFactor * projection, 0.0001);
+                Assert.AreEqual(before.GlobalScaleFactor, overlays.GlobalScaleFactor * projection, 0.0001);
+                AssertPoint(Project(before.MarkupShapes.Single().Point1), overlays.MarkupShapes.Single().Point1);
+                var oldText = before.MarkupTexts.Single();
+                var text = overlays.MarkupTexts.Single();
+                AssertPoint(Project(new Point(oldText.PositionX, oldText.PositionY)), new Point(text.PositionX, text.PositionY));
+                Assert.AreEqual(oldText.FontSize * projection, text.FontSize, 0.0001);
+            }
+
+            Point Project(Point point) => (Point)((Vector)point * projection + offset);
+        });
+    }
+
+    [TestMethod]
+    public void LegacyEdgeExtensionUndoRestoresTheOriginalLayoutAndMeasurements()
+    {
+        using var scratch = new TestDirectory();
+        string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+        WpfTestDispatcher.Run(async () =>
+        {
+            var editor = new EditorSurface(isolated: true, new AppSettingsService(scratch.Root));
+            using var host = new HwndSource(new HwndSourceParameters("Legacy image test", 1180, 820) { WindowStyle = 0 });
+            var workingImages = new HashSet<string>();
+            try
+            {
+                host.RootVisual = editor;
+                await editor.OpenRecentProjectAsync(fixture);
+                string? extracted = editor.ViewModel.OpenedPackage?.ImagePath;
+                Assert.IsNotNull(extracted);
+                workingImages.Add(extracted);
+                string? original = editor.ViewModel.ImagePath;
+                Assert.IsNotNull(original);
+                workingImages.Add(original);
+                editor.TransformTabItem.IsSelected = true;
+                await SettleAsync(editor);
+                var oldGrid = (editor.ImageGrid.Width, editor.ImageGrid.Height, editor.MainImage.Stretch);
+                var distance = editor.ShapeCanvas.Children.OfType<DistanceMeasurementControl>().First();
+                var oldDistance = distance.ToDto();
+
+                editor.EdgeExtensionMenuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Assert.IsTrue(editor.EdgeExtensionButtonPanel.IsVisible);
+                Assert.IsTrue(editor.EdgeExtensionLeftHandle.IsVisible);
+                editor.EdgeExtensionLeftBox.Text = "25";
+                editor.EdgeExtensionBottomBox.Text = "10";
+                Click(editor.ApplyEdgeExtensionButton);
+                await WaitForUiAsync(() => !editor.ViewModel.IsBusy, "legacy edge extension");
+                string? extended = editor.ViewModel.ImagePath;
+                Assert.IsNotNull(extended);
+                workingImages.Add(extended);
+                Assert.AreNotEqual(original, extended);
+                var newDistance = distance.ToDto();
+                Assert.IsGreaterThan(oldDistance.StartPosition.X, newDistance.StartPosition.X);
+                Assert.AreEqual(oldDistance.ScaleFactor, newDistance.ScaleFactor);
+
+                editor.ViewModel.UndoCommand.Execute(null);
+                Assert.AreEqual(original, editor.ViewModel.ImagePath);
+                Assert.AreEqual(oldGrid, (editor.ImageGrid.Width, editor.ImageGrid.Height, editor.MainImage.Stretch));
+                AssertPoint(oldDistance.StartPosition, distance.ToDto().StartPosition);
+                editor.ViewModel.RedoCommand.Execute(null);
+                Assert.AreEqual(extended, editor.ViewModel.ImagePath);
+                AssertPoint(newDistance.StartPosition, distance.ToDto().StartPosition);
+            }
+            finally
+            {
+                host.RootVisual = null;
+                editor.StopEditor();
+                foreach (string path in workingImages)
+                    File.Delete(path);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void EdgeExtensionWarnsAboutInvalidSizesAndCancelsWithoutChangingTheDocument()
+    {
+        using var scratch = new TestDirectory();
+        WithEditor(scratch, CreateLandmarks(scratch), async (shell, tab) =>
+        {
+            var editor = tab.Surface;
+            var original = tab.Session.Snapshot;
+            await shell.Run.ExecuteAsync("EdgeExtension");
+            var notices = new List<(string Message, InfoBarSeverity Severity)>();
+            editor.WorkspaceNoticeRaised += (_, notice) => notices.Add(notice);
+
+            foreach (var (value, message) in new[] { ("0", "at least one edge"), ("-1", "non-negative"),
+                         ("1.5", "whole numbers"), ("2147483647", "cannot exceed") })
+            {
+                editor.EdgeExtensionLeftBox.Text = value;
+                Click(editor.ApplyEdgeExtensionButton);
+                Assert.IsFalse(editor.ViewModel.IsBusy);
+                Assert.AreEqual(InfoBarSeverity.Warning, notices[^1].Severity);
+                Assert.Contains(message, notices[^1].Message);
+                Assert.IsTrue(editor.HasWorkspaceTransform());
+            }
+
+            editor.EdgeExtensionLeftBox.Text = "18";
+            Click(editor.CancelEdgeExtensionButton);
+            editor.FlushDocumentEdits();
+            Assert.AreSame(original, tab.Session.Snapshot);
+            Assert.IsFalse(editor.HasWorkspaceTransform());
         });
     }
 

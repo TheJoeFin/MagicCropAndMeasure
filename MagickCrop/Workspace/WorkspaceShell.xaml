@@ -51,6 +51,7 @@
                             <Separator />
                             <MenuItem Header="_Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" />
                             <MenuItem Header="_Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
+                            <MenuItem Header="Edge extension" Icon="{ui:SymbolIcon ArrowExpand24}" Command="{Binding Run}" CommandParameter="EdgeExtension" />
                             <MenuItem Header="_Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
                             <MenuItem Header="Aspect ratio..." Icon="{ui:SymbolIcon RatioOneToOne24}" Command="{Binding Run}" CommandParameter="AspectRatio" />
                             <MenuItem Header="Apply active tool" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding Run}" CommandParameter="ApplyTool" InputGestureText="Enter" />
@@ -167,6 +168,7 @@
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Crop24" FontSize="18" /></MenuItem.Icon>
                         <MenuItem Header="Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" ToolTip="Crop (C)" />
                         <MenuItem AutomationProperties.AutomationId="ResizeRailChoice" Header="Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
+                        <MenuItem AutomationProperties.AutomationId="EdgeExtensionRailChoice" Header="Edge extension" Icon="{ui:SymbolIcon ArrowExpand24}" Command="{Binding Run}" CommandParameter="EdgeExtension" />
                         <MenuItem AutomationProperties.AutomationId="PerspectiveRailChoice" Header="Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
                         <MenuItem AutomationProperties.AutomationId="PreciseRotateRailChoice" Header="Precise rotation" Icon="{ui:SymbolIcon ArrowRotateClockwise24}" Command="{Binding Run}" CommandParameter="PreciseRotate" />
                         <Separator />

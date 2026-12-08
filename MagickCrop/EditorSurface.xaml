@@ -214,6 +214,52 @@
                         Visibility="Hidden" />
                 </Grid>
 
+                <Canvas x:Name="EdgeExtensionOverlay" Panel.ZIndex="1000" Visibility="Collapsed">
+                    <Canvas.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="Width" Value="28" />
+                            <Setter Property="Height" Value="28" />
+                            <Setter Property="CornerRadius" Value="5" />
+                            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+                        </Style>
+                        <Style x:Key="EdgeExtensionArrow" TargetType="Path">
+                            <Setter Property="Data" Value="M 0,4 L 16,4 M 4,0 L 0,4 L 4,8 M 12,0 L 16,4 L 12,8" />
+                            <Setter Property="HorizontalAlignment" Value="Center" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Stroke" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter Property="StrokeThickness" Value="1.5" />
+                            <Setter Property="IsHitTestVisible" Value="False" />
+                        </Style>
+                    </Canvas.Resources>
+                    <Path x:Name="EdgeExtensionShading" IsHitTestVisible="False" Opacity="0.25"
+                          Fill="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                    <Rectangle x:Name="EdgeExtensionOutline" IsHitTestVisible="False" StrokeDashArray="4,2"
+                               Stroke="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                    <Border x:Name="EdgeExtensionLeftHandle" Cursor="SizeWE" AutomationProperties.Name="Extend left edge"
+                            ToolTip="Drag to extend the left edge">
+                        <Path Style="{StaticResource EdgeExtensionArrow}" />
+                    </Border>
+                    <Border x:Name="EdgeExtensionTopHandle" Cursor="SizeNS" AutomationProperties.Name="Extend top edge"
+                            ToolTip="Drag to extend the top edge">
+                        <Path Style="{StaticResource EdgeExtensionArrow}" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform Angle="90" /></Path.RenderTransform>
+                        </Path>
+                    </Border>
+                    <Border x:Name="EdgeExtensionRightHandle" Cursor="SizeWE" AutomationProperties.Name="Extend right edge"
+                            ToolTip="Drag to extend the right edge">
+                        <Path Style="{StaticResource EdgeExtensionArrow}" />
+                    </Border>
+                    <Border x:Name="EdgeExtensionBottomHandle" Cursor="SizeNS" AutomationProperties.Name="Extend bottom edge"
+                            ToolTip="Drag to extend the bottom edge">
+                        <Path Style="{StaticResource EdgeExtensionArrow}" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform Angle="90" /></Path.RenderTransform>
+                        </Path>
+                    </Border>
+                </Canvas>
+
                 <Ellipse
                     x:Name="TopLeft"
                     Canvas.Left="100"
@@ -815,6 +861,15 @@
                                                     <RotateTransform Angle="-90" />
                                                 </wpfui:SymbolIcon.RenderTransform>
                                             </wpfui:SymbolIcon>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem
+                                        x:Name="EdgeExtensionMenuItem"
+                                        Click="EdgeExtensionMenuItem_Click"
+                                        Header="Edge Extension"
+                                        ToolTip="Expand the canvas using nearby pixels to fill the new area">
+                                        <MenuItem.Icon>
+                                            <wpfui:SymbolIcon Symbol="ArrowExpand24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem
@@ -2225,6 +2280,41 @@
                             </wpfui:Button.Icon>
                         </wpfui:Button>
                     </StackPanel>
+                </StackPanel>
+                <StackPanel
+                    x:Name="EdgeExtensionButtonPanel"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    Visibility="Collapsed">
+                    <TextBlock Margin="0,4" FontWeight="SemiBold" Text="Edge Extension" />
+                    <TextBlock Width="170" Margin="0,0,0,8" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{wpfui:ThemeResource TextFillColorSecondaryBrush}"
+                               Text="Drag the handles outward, or type the number of pixels to add." />
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Width="60" VerticalAlignment="Center" Text="Left" />
+                        <wpfui:TextBox x:Name="EdgeExtensionLeftBox" AutomationProperties.Name="Left extension in pixels"
+                                       Text="0" TextChanged="EdgeExtensionInput_TextChanged" />
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Width="60" VerticalAlignment="Center" Text="Top" />
+                        <wpfui:TextBox x:Name="EdgeExtensionTopBox" AutomationProperties.Name="Top extension in pixels"
+                                       Text="0" TextChanged="EdgeExtensionInput_TextChanged" />
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Width="60" VerticalAlignment="Center" Text="Right" />
+                        <wpfui:TextBox x:Name="EdgeExtensionRightBox" AutomationProperties.Name="Right extension in pixels"
+                                       Text="0" TextChanged="EdgeExtensionInput_TextChanged" />
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock Width="60" VerticalAlignment="Center" Text="Bottom" />
+                        <wpfui:TextBox x:Name="EdgeExtensionBottomBox" AutomationProperties.Name="Bottom extension in pixels"
+                                       Text="0" TextChanged="EdgeExtensionInput_TextChanged" />
+                    </DockPanel>
+                    <wpfui:Button x:Name="ApplyEdgeExtensionButton" Width="180" Margin="0,6" Appearance="Primary"
+                                  Click="ApplyEdgeExtensionButton_Click" Content="Apply Edge Extension"
+                                  ToolTip="Fill the new canvas area from nearby pixels" />
+                    <wpfui:Button x:Name="CancelEdgeExtensionButton" Width="180" Appearance="Danger"
+                                  Click="CancelEdgeExtensionButton_Click" Content="Cancel" ToolTip="Cancel edge extension" />
                 </StackPanel>
                 <StackPanel
                     x:Name="EdgeCorrectionButtonPanel"

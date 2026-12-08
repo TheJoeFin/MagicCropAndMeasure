@@ -1461,7 +1461,7 @@ public sealed class WorkspaceShellTests
                     WorkspaceAction.Polygon, WorkspaceAction.HorizontalGuide, WorkspaceAction.VerticalGuide, WorkspaceAction.MeasureInk,
                     WorkspaceAction.ConstructionEdge, WorkspaceAction.ConstructionPoint, WorkspaceAction.ConstructionLine,
                     WorkspaceAction.ConstructionBoundary, WorkspaceAction.ConstructionFace,
-                    WorkspaceAction.Crop, WorkspaceAction.Resize, WorkspaceAction.Perspective, WorkspaceAction.TriFold,
+                    WorkspaceAction.Crop, WorkspaceAction.Resize, WorkspaceAction.EdgeExtension, WorkspaceAction.Perspective, WorkspaceAction.TriFold,
                     WorkspaceAction.UnWarp, WorkspaceAction.EdgeCorrection, WorkspaceAction.GridStraighten, WorkspaceAction.PreciseRotate,
                     WorkspaceAction.Threshold, WorkspaceAction.LocalArea, WorkspaceAction.WhitePicker, WorkspaceAction.BlackPicker, WorkspaceAction.ObjectErase,
                     WorkspaceAction.MarkupSelect, WorkspaceAction.MarkupPen, WorkspaceAction.MarkupHighlighter, WorkspaceAction.MarkupEraser,

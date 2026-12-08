@@ -43,6 +43,7 @@ This is a simple app which does a few things.
 - Save the image which will square the opened image per the selected aspect ratio
 - Crop the image
 - Resize the image to remove stretch
+- Drag one or more image edges outward and fill the added space from nearby pixels
 - Adjust color and contrast
 - Measure distance and angle
 
