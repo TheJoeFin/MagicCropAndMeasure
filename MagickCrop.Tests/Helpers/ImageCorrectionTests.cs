@@ -89,6 +89,51 @@ public class ImageCorrectionTests
     }
 
     [TestMethod]
+    public void EdgeExtensionFillsAllSidesAndCornersWithoutChangingTheQ16SourcePixels()
+    {
+        var background = new MagickColor(12345, 34567, 56789, 23456);
+        using var image = new MagickImage(background, 13, 8);
+        ushort[] landmark = [54321, 12345, 41837, 0];
+        image.ImportPixels(landmark, new PixelImportSettings(6, 4, 1, 1, StorageType.Quantum, PixelMapping.RGBA));
+        ushort[] original;
+        using (var pixels = image.GetPixelsUnsafe())
+            original = pixels.ToShortArray(PixelMapping.RGBA)!;
+
+        EdgeExtensionHelper.Extend(image, new EdgeExtension(4, 3, 6, 5));
+
+        using var persisted = new MagickImage(image.ToByteArray(MagickFormat.Png));
+        Assert.AreEqual((23u, 16u), (persisted.Width, persisted.Height));
+        using (var pixels = persisted.GetPixelsUnsafe())
+            CollectionAssert.AreEqual(original, pixels.ToShortArray(4, 3, 13, 8, PixelMapping.RGBA));
+        foreach (var (x, y) in new[] { (0, 0), (22, 0), (0, 15), (22, 15), (0, 7), (22, 7), (10, 0), (10, 15) })
+            AssertPixel(persisted, x, y, background, tolerance: 1d / ushort.MaxValue);
+    }
+
+    [TestMethod]
+    public void EdgeExtensionContinuesASmoothBackgroundGradientInsteadOfRepeatingTheEdge()
+    {
+        const int width = 24;
+        const int height = 72;
+        using var image = new MagickImage(MagickColors.Black, width, height);
+        var ramp = new ushort[width * height * 3];
+        for (int y = 0; y < height; y++)
+            Array.Fill(ramp, (ushort)(42000 - y * 500), y * width * 3, width * 3);
+        image.ImportPixels(ramp, new PixelImportSettings(width, height, StorageType.Quantum, PixelMapping.RGB));
+
+        EdgeExtensionHelper.Extend(image, new EdgeExtension(0, 16, 0, 0));
+
+        using var pixels = image.GetPixels();
+        var edge = pixels.GetPixel(12, 16).ToColor()!;
+        var seam = pixels.GetPixel(12, 15).ToColor()!;
+        var outer = pixels.GetPixel(12, 0).ToColor()!;
+        Assert.AreEqual((24u, 88u), (image.Width, image.Height));
+        Assert.AreEqual(edge.R, seam.R);
+        Assert.IsGreaterThan(edge.R, outer.R, "The new background should keep getting lighter past the top edge.");
+        Assert.AreEqual(ushort.MaxValue, edge.A);
+        Assert.AreEqual(ushort.MaxValue, outer.A);
+    }
+
+    [TestMethod]
     [DataRow(40, 4, "Top", 40, 0)]
     [DataRow(96, 35, "Right", 100, 35)]
     [DataRow(65, 76, "Bottom", 65, 80)]
