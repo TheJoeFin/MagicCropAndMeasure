@@ -1825,10 +1825,10 @@
                                         Margin="0,4"
                                         HorizontalAlignment="Center"
                                         Click="FillHollowStrokesButton_Click"
-                                        ToolTip="Fill hollow interiors of thick marker strokes so skeletonization finds the correct centerline">
+                                        ToolTip="Close only tiny gaps in detected marker strokes">
                                         <StackPanel Orientation="Horizontal">
                                             <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="PaintBucket24" />
-                                            <TextBlock VerticalAlignment="Center" Text="Fill Hollow Strokes" />
+                                            <TextBlock VerticalAlignment="Center" Text="Repair Tiny Gaps" />
                                         </StackPanel>
                                     </Button>
                                     <wpfui:ProgressRing

@@ -8290,7 +8290,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
             if (resultPath is null)
             {
-                ShowEditorNotice("No hollow stroke interiors were found in the image.", "Fill Hollow Strokes", MessageBoxImage.Information);
+                ShowEditorNotice("No tiny stroke gaps were found in the image.", "Repair Stroke Gaps", MessageBoxImage.Information);
                 return;
             }
 
@@ -8304,7 +8304,7 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         catch (Exception ex)
         {
-            ShowEditorNotice($"Fill Hollow Strokes failed: {ex.Message}", "Error", MessageBoxImage.Error);
+            ShowEditorNotice($"Repair Stroke Gaps failed: {ex.Message}", "Error", MessageBoxImage.Error);
         }
         finally
         {
@@ -8324,17 +8324,47 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         try
         {
-            List<Stroke> strokes = await WhiteboardInkConverter.ConvertToStrokesAsync(
+            WhiteboardConversionSelection? selection =
+                await Controls.WhiteboardConversionDialog.ShowAsync(
+                this,
                 ViewModel.ImagePath,
                 MarkupCanvas.ActualWidth,
                 MarkupCanvas.ActualHeight);
+            if (selection is null || selection.Strokes.Count == 0)
+                return;
 
-            if (strokes.Count == 0) return;
-
-            foreach (Stroke stroke in strokes)
+            string previousPath = ViewModel.ImagePath;
+            string? cleanedPath = selection.RemoveSourceInk
+                ? await WhiteboardInkConverter.RemoveConvertedInkAsync(
+                    previousPath,
+                    selection.Strokes,
+                    MarkupCanvas.ActualWidth,
+                    MarkupCanvas.ActualHeight,
+                    WorkingImageAllocator)
+                : null;
+            foreach (Stroke stroke in selection.Strokes)
                 MarkupCanvas.Strokes.Add(stroke);
 
-            UndoRedo.AddUndo(new MarkupStrokeBatchAddedItem(MarkupCanvas, strokes));
+            if (cleanedPath is null)
+            {
+                UndoRedo.AddUndo(new MarkupStrokeBatchAddedItem(MarkupCanvas, selection.Strokes));
+                return;
+            }
+
+            ViewModel.ImagePath = cleanedPath;
+            using MagickImage cleaned = new(cleanedPath);
+            MainImage.Source = cleaned.ToBitmapSource();
+            ViewModel.ActualImageSize = new Size(cleaned.Width, cleaned.Height);
+            UndoRedo.AddUndo(new WhiteboardConversionUndoRedoItem(
+                MainImage,
+                MarkupCanvas,
+                selection.Strokes,
+                previousPath,
+                cleanedPath));
+        }
+        catch (Exception ex)
+        {
+            ShowEditorNotice($"Convert to Ink failed: {ex.Message}", "Error", MessageBoxImage.Error);
         }
         finally
         {

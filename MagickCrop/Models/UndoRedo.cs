@@ -283,6 +283,48 @@ public class MarkupStrokeBatchAddedItem : UndoRedoItem
     }
 }
 
+public sealed class WhiteboardConversionUndoRedoItem : UndoRedoItem
+{
+    private readonly Image image;
+    private readonly InkCanvas canvas;
+    private readonly List<Stroke> strokes;
+    private readonly string previousPath;
+    private readonly string nextPath;
+
+    public WhiteboardConversionUndoRedoItem(
+        Image image,
+        InkCanvas canvas,
+        List<Stroke> strokes,
+        string previousPath,
+        string nextPath)
+    {
+        this.image = image;
+        this.canvas = canvas;
+        this.strokes = strokes;
+        this.previousPath = previousPath;
+        this.nextPath = nextPath;
+    }
+
+    public override string Undo()
+    {
+        using MagickImage previous = new(previousPath);
+        image.Source = previous.ToBitmapSource();
+        foreach (Stroke stroke in strokes)
+            canvas.Strokes.Remove(stroke);
+        return previousPath;
+    }
+
+    public override string Redo()
+    {
+        using MagickImage next = new(nextPath);
+        image.Source = next.ToBitmapSource();
+        foreach (Stroke stroke in strokes)
+            if (!canvas.Strokes.Contains(stroke))
+                canvas.Strokes.Add(stroke);
+        return nextPath;
+    }
+}
+
 public class MarkupStrokeMovedItem : UndoRedoItem
 {
     private readonly StrokeCollection _strokes;

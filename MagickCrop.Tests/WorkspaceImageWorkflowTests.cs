@@ -1053,22 +1053,69 @@ public sealed class WorkspaceImageWorkflowTests
             .Rectangle(30, 65, 209, 75), MagickColors.White);
         WithEditor(scratch, path, async (shell, tab) =>
         {
+            WhiteboardConversionDialog.PromptOverride = async (_, image, width, height) =>
+                new(
+                    await WhiteboardInkConverter.ConvertToStrokesAsync(image, width, height),
+                    new(),
+                    false);
             var original = tab.Session.Snapshot;
-            await shell.Run.ExecuteAsync("ConvertToInk");
-            await WaitForEditAsync(tab, original);
-            var converted = tab.Session.Snapshot;
-            var markup = converted.CreatePackage().Measurements;
-            Assert.IsNotEmpty(markup.MarkupStrokes);
-            Assert.IsEmpty(markup.InkStrokes, "Whiteboard conversion must not create freehand measurements.");
-            Assert.AreEqual(original.ImagePath, converted.ImagePath, "Conversion should leave the source raster available under the ink.");
-            string saveAs = scratch.File("whiteboard.mcm");
-            Assert.IsTrue(await shell.SaveAsync(tab, saveAs: true, saveAs));
-            var reopened = MagickCropMeasurementPackage.ReadArchive(saveAs, scratch.File("whiteboard-reopened.jpg"));
-            Assert.HasCount(markup.MarkupStrokes.Count, reopened.Measurements.MarkupStrokes);
-            await shell.Run.ExecuteAsync("Undo");
-            Assert.AreSame(original, tab.Session.Snapshot);
-            await shell.Run.ExecuteAsync("Redo");
-            Assert.AreSame(converted, tab.Session.Snapshot);
+            try
+            {
+                await shell.Run.ExecuteAsync("ConvertToInk");
+                await WaitForEditAsync(tab, original);
+                var converted = tab.Session.Snapshot;
+                var markup = converted.CreatePackage().Measurements;
+                Assert.IsNotEmpty(markup.MarkupStrokes);
+                Assert.IsEmpty(markup.InkStrokes, "Whiteboard conversion must not create freehand measurements.");
+                Assert.AreEqual(original.ImagePath, converted.ImagePath, "Conversion should leave the source raster available under the ink.");
+                string saveAs = scratch.File("whiteboard.mcm");
+                Assert.IsTrue(await shell.SaveAsync(tab, saveAs: true, saveAs));
+                var reopened = MagickCropMeasurementPackage.ReadArchive(saveAs, scratch.File("whiteboard-reopened.jpg"));
+                Assert.HasCount(markup.MarkupStrokes.Count, reopened.Measurements.MarkupStrokes);
+                await shell.Run.ExecuteAsync("Undo");
+                Assert.AreSame(original, tab.Session.Snapshot);
+                await shell.Run.ExecuteAsync("Redo");
+                Assert.AreSame(converted, tab.Session.Snapshot);
+            }
+            finally
+            {
+                WhiteboardConversionDialog.PromptOverride = null;
+            }
+        });
+    }
+
+    [TestMethod]
+    public void WhiteboardSourceInkRemovalAndConversionUndoTogether()
+    {
+        using var scratch = new TestDirectory();
+        string path = scratch.File("whiteboard-replace.png");
+        WriteRaster(path, 240, 160, new Drawables()
+            .StrokeColor(MagickColors.Blue).StrokeWidth(10)
+            .Line(30, 80, 210, 80), MagickColors.White);
+        WithEditor(scratch, path, async (shell, tab) =>
+        {
+            WhiteboardConversionDialog.PromptOverride = async (_, image, width, height) =>
+                new(
+                    await WhiteboardInkConverter.ConvertToStrokesAsync(image, width, height),
+                    new(),
+                    true);
+            var original = tab.Session.Snapshot;
+            try
+            {
+                await shell.Run.ExecuteAsync("ConvertToInk");
+                await WaitForEditAsync(tab, original);
+                var converted = tab.Session.Snapshot;
+                Assert.AreNotEqual(original.ImagePath, converted.ImagePath);
+                Assert.IsNotEmpty(converted.CreatePackage().Measurements.MarkupStrokes);
+                await shell.Run.ExecuteAsync("Undo");
+                Assert.AreSame(original, tab.Session.Snapshot);
+                await shell.Run.ExecuteAsync("Redo");
+                Assert.AreSame(converted, tab.Session.Snapshot);
+            }
+            finally
+            {
+                WhiteboardConversionDialog.PromptOverride = null;
+            }
         });
     }
 

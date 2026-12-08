@@ -67,10 +67,10 @@ public partial class EditorSurface
                 await RunWorkspaceWhiteboardAsync(CleanWhiteboardAsync, "Cleaning whiteboard...");
                 break;
             case WorkspaceAction.FillHollowStrokes:
-                await RunWorkspaceWhiteboardAsync(FillHollowStrokesAsync, "Filling strokes...");
+                await RunWorkspaceWhiteboardAsync(FillHollowStrokesAsync, "Repairing tiny stroke gaps...");
                 break;
             case WorkspaceAction.ConvertToInk:
-                await RunWorkspaceWhiteboardAsync(ConvertToInkAsync, "Converting to ink...");
+                await ConvertToInkAsync();
                 break;
             default:
                 return false;

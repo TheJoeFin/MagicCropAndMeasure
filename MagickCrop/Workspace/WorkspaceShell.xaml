@@ -94,7 +94,7 @@
                             <Separator />
                             <MenuItem Header="_Whiteboard" Icon="{ui:SymbolIcon Whiteboard24}">
                                 <MenuItem Header="Clean whiteboard" Command="{Binding Run}" CommandParameter="CleanWhiteboard" />
-                                <MenuItem Header="Fill hollow strokes" Command="{Binding Run}" CommandParameter="FillHollowStrokes" />
+                                <MenuItem Header="Repair tiny stroke gaps" Command="{Binding Run}" CommandParameter="FillHollowStrokes" />
                                 <MenuItem Header="Convert to ink" Command="{Binding Run}" CommandParameter="ConvertToInk" />
                             </MenuItem>
                         </MenuItem>

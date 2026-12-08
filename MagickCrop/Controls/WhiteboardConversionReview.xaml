@@ -1,0 +1,157 @@
+<UserControl
+    x:Class="MagickCrop.Controls.WhiteboardConversionReview"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    MinWidth="760">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="220" />
+        </Grid.ColumnDefinitions>
+        <Border
+            Margin="0,0,12,0"
+            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6">
+            <ScrollViewer
+                x:Name="PreviewScrollViewer"
+                HorizontalScrollBarVisibility="Auto"
+                PreviewMouseWheel="PreviewScrollViewer_PreviewMouseWheel"
+                VerticalScrollBarVisibility="Auto">
+                <Grid
+                    x:Name="PreviewSurface"
+                    Width="640"
+                    Height="420"
+                    Margin="12">
+                    <Grid.LayoutTransform>
+                        <ScaleTransform x:Name="PreviewZoomTransform" ScaleX="1" ScaleY="1" />
+                    </Grid.LayoutTransform>
+                    <Image x:Name="PreviewImage" Stretch="Fill" />
+                    <InkCanvas
+                        x:Name="PreviewInk"
+                        Background="Transparent"
+                        EditingMode="None" />
+                </Grid>
+            </ScrollViewer>
+        </Border>
+        <StackPanel Grid.Column="1">
+            <TextBlock FontWeight="SemiBold" Text="Detection" />
+            <TextBlock Margin="0,8,0,2" Text="Sensitivity" />
+            <Slider
+                x:Name="SensitivitySlider"
+                AutomationProperties.Name="Detection sensitivity"
+                Maximum="100"
+                Minimum="0"
+                TickFrequency="1"
+                Value="50" />
+            <TextBlock Margin="0,8,0,2" Text="Minimum mark size" />
+            <Slider
+                x:Name="MinimumMarkSlider"
+                AutomationProperties.Name="Minimum detected mark size"
+                Maximum="32"
+                Minimum="1"
+                TickFrequency="1"
+                Value="8" />
+            <TextBlock Margin="0,8,0,2" Text="Reconnect gaps" />
+            <Slider
+                x:Name="GapSlider"
+                AutomationProperties.Name="Reconnect stroke gap distance"
+                Maximum="18"
+                Minimum="0"
+                TickFrequency="1"
+                Value="6" />
+            <TextBlock Margin="0,8,0,2" Text="Smoothing" />
+            <Slider
+                x:Name="SmoothingSlider"
+                AutomationProperties.Name="Stroke smoothing"
+                Maximum="100"
+                Minimum="0"
+                TickFrequency="1"
+                Value="70" />
+            <TextBlock Margin="0,8,0,2" Text="Ink thickness" />
+            <Slider
+                x:Name="InkThicknessSlider"
+                AutomationProperties.Name="Ink thickness"
+                Maximum="150"
+                Minimum="25"
+                TickFrequency="5"
+                Value="65" />
+            <TextBlock Margin="0,8,0,2" Text="Exclude board edge" />
+            <Slider
+                x:Name="EdgeSlider"
+                AutomationProperties.Name="Board edge exclusion percent"
+                Maximum="3"
+                Minimum="0"
+                TickFrequency="0.25"
+                Value="0.6" />
+            <CheckBox
+                x:Name="KeepDotsCheckBox"
+                Margin="0,8,0,0"
+                Content="Keep small dots"
+                IsChecked="True" />
+            <CheckBox
+                x:Name="ShowSourceCheckBox"
+                Margin="0,4,0,0"
+                Checked="ShowSource_Changed"
+                Content="Show original image"
+                IsChecked="True"
+                Unchecked="ShowSource_Changed" />
+            <CheckBox
+                x:Name="EraseModeCheckBox"
+                Margin="0,4,0,0"
+                Checked="EraseMode_Changed"
+                Content="Erase unwanted strokes"
+                Unchecked="EraseMode_Changed" />
+            <ui:Button
+                x:Name="AnalyzeButton"
+                Margin="0,12,0,0"
+                Appearance="Primary"
+                Click="AnalyzeButton_Click"
+                Content="Update preview" />
+            <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                <ui:Button
+                    Width="40"
+                    Click="ZoomOutButton_Click"
+                    Content="-"
+                    ToolTip="Zoom out" />
+                <TextBlock
+                    x:Name="ZoomText"
+                    Width="76"
+                    VerticalAlignment="Center"
+                    Text="100%"
+                    TextAlignment="Center" />
+                <ui:Button
+                    Width="40"
+                    Click="ZoomInButton_Click"
+                    Content="+"
+                    ToolTip="Zoom in" />
+                <ui:Button
+                    Width="48"
+                    Margin="4,0,0,0"
+                    Click="FitButton_Click"
+                    Content="Fit" />
+            </StackPanel>
+            <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+                <ui:ProgressRing
+                    x:Name="AnalysisProgressRing"
+                    Width="18"
+                    Height="18"
+                    Margin="0,0,8,0"
+                    IsIndeterminate="True"
+                    Visibility="Visible" />
+                <TextBlock
+                    x:Name="StatusText"
+                    VerticalAlignment="Center"
+                    Text="Detecting ink..."
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <Separator Margin="0,12,0,8" />
+            <CheckBox
+                x:Name="RemoveSourceInkCheckBox"
+                Content="Remove accepted ink from original"
+                ToolTip="Uses local background reconstruction and remains undoable." />
+        </StackPanel>
+    </Grid>
+</UserControl>
