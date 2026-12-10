@@ -71,6 +71,17 @@
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
     <AppxSymbolPackageEnabled>False</AppxSymbolPackageEnabled>
   </PropertyGroup>
+  <!--
+    The identity of the signed GitHub packages built by build.ps1. Package.appxmanifest keeps the Store
+    identity (Publisher="CN=<GUID>"), which the local code-signing certificate cannot sign, so the
+    script swaps these in for the build and restores the manifest afterwards. The publisher must equal
+    the subject of the sign-msix certificate. Installed copies only update to a package with the same
+    identity, so do not change these once a release is published.
+  -->
+  <PropertyGroup>
+    <GitHubIdentityName>40087JoeFinApps.MagickCrop</GitHubIdentityName>
+    <GitHubIdentityPublisher>CN=Joseph Finney, O=Joseph Finney, L=Milwaukee, S=Wisconsin, C=US, PostalCode=53212</GitHubIdentityPublisher>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x86'">
     <AppxBundle>Always</AppxBundle>
   </PropertyGroup>
@@ -161,6 +172,12 @@
     <Content Include="Images\Wide310x150Logo.scale-200.png" />
     <Content Include="Images\Wide310x150Logo.scale-400.png" />
     <None Include="Package.StoreAssociation.xml" />
+  </ItemGroup>
+  <!-- build.ps1 passes the App Installer feed so every GitHub package embeds it as Update.appinstaller. -->
+  <ItemGroup Condition="'$(ReleaseAppInstallerPath)' != ''">
+    <Content Include="$(ReleaseAppInstallerPath)">
+      <Link>Update.appinstaller</Link>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" PrivateAssets="all" />
