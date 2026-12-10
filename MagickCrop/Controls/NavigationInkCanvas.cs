@@ -2,18 +2,30 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Input.StylusPlugIns;
+using System.Windows.Threading;
 
 namespace MagickCrop.Controls;
 
 public sealed class NavigationInkCanvas : InkCanvas
 {
+    // WPF's standard HID property GUID for the pen barrel button.
+    private static readonly Guid BarrelButtonGuid =
+        new("f0720328-663b-418f-85a6-9531ae3ecdfa");
     private readonly PenAndMouseRenderer renderer = new();
     private StylusDownEventArgs? filteredDown;
+    private InkCanvasEditingMode? barrelEditingMode;
+
+    /// <summary>
+    /// Gets or sets whether a barrel-held stylus stroke temporarily uses ink selection.
+    /// </summary>
+    public bool EnableBarrelButtonSelection { get; set; }
 
     static NavigationInkCanvas()
     {
         EventManager.RegisterClassHandler(typeof(NavigationInkCanvas), Stylus.StylusDownEvent,
             new StylusDownEventHandler((sender, e) => ((NavigationInkCanvas)sender).FilterDown(e)));
+        EventManager.RegisterClassHandler(typeof(NavigationInkCanvas), Stylus.StylusUpEvent,
+            new StylusEventHandler((sender, _) => ((NavigationInkCanvas)sender).FilterUp()));
         StylusEventHandler filterProximity = (sender, e) => ((NavigationInkCanvas)sender).FilterProximity(e);
         EventManager.RegisterClassHandler(typeof(NavigationInkCanvas), Stylus.StylusInRangeEvent, filterProximity);
         EventManager.RegisterClassHandler(typeof(NavigationInkCanvas), Stylus.StylusInAirMoveEvent, filterProximity);
@@ -41,7 +53,36 @@ public sealed class NavigationInkCanvas : InkCanvas
             e.Handled = true;
         }
         else
+        {
+            if (EnableBarrelButtonSelection && IsBarrelButtonDown(e.StylusDevice))
+            {
+                barrelEditingMode ??= EditingMode;
+                EditingMode = InkCanvasEditingMode.Select;
+            }
             AddPenTablet(tablet.Id);
+        }
+    }
+
+    private static bool IsBarrelButtonDown(StylusDevice stylus) =>
+        stylus.StylusButtons
+            .Cast<StylusButton>()
+            .Any(button =>
+                button.Guid == BarrelButtonGuid
+                && button.StylusButtonState == StylusButtonState.Down);
+
+    private void FilterUp()
+    {
+        if (barrelEditingMode is not { } previousMode)
+            return;
+
+        barrelEditingMode = null;
+        Dispatcher.BeginInvoke(
+            () =>
+            {
+                if (EditingMode == InkCanvasEditingMode.Select)
+                    EditingMode = previousMode;
+            },
+            DispatcherPriority.Input);
     }
 
     private void FilterProximity(StylusEventArgs e)
