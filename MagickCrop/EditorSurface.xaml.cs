@@ -372,17 +372,16 @@ public partial class EditorSurface : UserControl, IMainWindowView
         try
         {
             bool supported = await ObjectEraseSupport.Value;
-            if (supported)
-            {
-                ObjectEraseSeparator.Visibility = Visibility.Visible;
-                ObjectEraseMenuItem.Visibility = Visibility.Visible;
-                WorkspaceCapabilitiesChanged?.Invoke(this, EventArgs.Empty);
-            }
-
+            SetWorkspaceObjectEraseSupport(supported);
+            ObjectEraseMenuItem.IsEnabled = supported;
+            ObjectEraseMenuItem.ToolTip = supported
+                ? "Use the Copilot+ PC NPU to erase painted objects"
+                : "Object Erase requires a supported Copilot+ PC";
         }
         catch
         {
-            // AI feature not available on this device — keep menu item hidden
+            SetWorkspaceObjectEraseSupport(false);
+            ObjectEraseMenuItem.IsEnabled = false;
         }
     }
 
@@ -482,6 +481,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
     internal void OnPointerMove(CanvasPointerEvent e)
     {
         if (TryMoveEdgeExtension(e))
+            return;
+
+        if (TryHandleWhiteboardMovePointer(e))
             return;
 
         if (isAdornerRotatingDrag)
@@ -1889,6 +1891,12 @@ public partial class EditorSurface : UserControl, IMainWindowView
         }
         Debug.WriteLine($"ShapeCanvas_MouseDown: Button={e.ChangedButton}, isCreatingMeasurement={isCreatingMeasurement}, isPlacingPolygon={isPlacingPolygonMeasurement}, ToolSelected={IsAnyToolSelected()}");
 
+        if (TryStartWhiteboardMoveGesture(e))
+            return;
+
+        if (TryPickMarkupColor(e))
+            return;
+
         // If in rotate mode with free rotate enabled and click on image start exclusive rotation drag
         // Only use legacy drag path when the RotateAdorner is not active
         if (isRotateMode && FreeRotateToggle != null && FreeRotateToggle.IsChecked == true && rotateAdorner == null && e.LeftButton == MouseButtonState.Pressed)
@@ -2206,6 +2214,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     internal void OnCanvasPointerUp(CanvasPointerEvent e)
     {
+        if (TryFinishWhiteboardMovePointer(e))
+            return;
+
         if (e.ChangedButton == MouseButton.Left && CommitDistancePlacement(e.GetPosition(ShapeCanvas)))
         {
             e.Handled = true;
@@ -3021,6 +3032,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
     {
         if (white ? isWhitePointPickerMode : isBlackPointPickerMode)
             return;
+        if (isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
         var toggle = white ? WhitePointPickerToggle : BlackPointPickerToggle;
         if (string.IsNullOrWhiteSpace(ViewModel.ImagePath))
         {
@@ -5145,6 +5158,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
         HideResizeControls();
         HideEdgeCorrectionControls();
         HideGridStraightenControls();
+        if (isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
 
         HideThresholdControls();
         isObjectEraseMode = true;
@@ -5168,6 +5183,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void HideObjectEraseControls()
     {
+        if (isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
         isObjectEraseMode = false;
         ObjectEraseButtonPanel.Visibility = Visibility.Collapsed;
 
@@ -6328,6 +6345,8 @@ public partial class EditorSurface : UserControl, IMainWindowView
     /// </summary>
     private void ResetTransientState()
     {
+        if (isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
         HideEdgeExtensionControls();
         CancelMeasurementPlacement();
         // --- Cancel any active placement / creation state ---
@@ -6798,6 +6817,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (sender is not ToggleButton toggleButton)
             return;
 
+        if (isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
+
         UncheckTwinsOf(toggleButton);
 
         if (activeCanvasTool == ToolFor(toggleButton))
@@ -6849,6 +6871,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         // Checking a twin raises its own Checked event, which lands back here.
         if (isSyncingToolToggles)
             return;
+
+        if (toggleButton is not null && isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
 
         isSyncingToolToggles = true;
         try
@@ -6984,6 +7009,13 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
         if (e.Key == Key.Escape)
         {
+            if (isWhiteboardMoveMode)
+            {
+                HideWhiteboardMoveControls();
+                e.Handled = true;
+                return;
+            }
+
             if (geometryTool == CanvasTool.EdgeExtension)
             {
                 HideEdgeExtensionControls();
@@ -7625,6 +7657,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (IsConstructionToolActive)
             return true;
 
+        if (markupTool == CanvasTool.MarkupEyedropper)
+            return true;
+
         return false;
     }
 
@@ -7643,13 +7678,19 @@ public partial class EditorSurface : UserControl, IMainWindowView
         bool measurementTabActive = MeasureTabItem?.IsSelected == true;
         bool markupTabActive = MarkupTabItem?.IsSelected == true;
         if (!markupTabActive)
+        {
             DeactivateAllMarkupTools();
+            if (isWhiteboardMoveMode)
+                HideWhiteboardMoveControls();
+        }
 
         SetOverlayEditing(measurementTabActive, markupTabActive, measurementTabActive || TransformTabItem?.IsSelected == true);
     }
 
     private void DeactivateAllMarkupTools()
     {
+        if (markupTool == CanvasTool.MarkupEyedropper)
+            Cursor = null;
         markupTool = CanvasTool.None;
         if (MarkupCanvas is not null)
         {
@@ -7816,6 +7857,23 @@ public partial class EditorSurface : UserControl, IMainWindowView
         if (markupTool == tool)
             return;
 
+        if (isWhiteboardMoveMode)
+            HideWhiteboardMoveControls();
+
+        if (tool == CanvasTool.MarkupEyedropper)
+        {
+            markupEyedropperReturnTool = markupTool is CanvasTool.None or CanvasTool.MarkupEyedropper
+                or CanvasTool.MarkupEraser
+                ? CanvasTool.MarkupPen
+                : markupTool;
+            markupTool = tool;
+            DisableMarkupCanvas();
+            UncheckMarkupAllBut();
+            Cursor = Cursors.Cross;
+            return;
+        }
+
+        Cursor = null;
         ToggleButton button = tool switch
         {
             CanvasTool.MarkupPen => MarkupPenToggle,
@@ -8099,26 +8157,18 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void MarkupColorButton_Checked(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton btn || btn.Tag is not string colorName)
+        if (isUpdatingMarkupColor
+            || sender is not ToggleButton btn || btn.Tag is not string colorName)
             return;
-
-        // Uncheck other color buttons
-        foreach (ToggleButton other in MarkupColorPalette.Children.OfType<ToggleButton>())
-            if (other != btn) other.IsChecked = false;
 
         try
         {
-            markupColor = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(colorName);
+            SetMarkupColor((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(colorName));
         }
         catch
         {
-            markupColor = System.Windows.Media.Colors.Red;
+            SetMarkupColor(System.Windows.Media.Colors.Red);
         }
-
-        // Apply color to active ink tool immediately
-        if (isMarkupPenMode) UpdateMarkupCanvasForPen();
-        else if (isMarkupHighlighterMode) UpdateMarkupCanvasForHighlighter();
-        else if (isMarkupSelectMode) ApplyColorToSelectedStrokes();
     }
 
     private void MarkupSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

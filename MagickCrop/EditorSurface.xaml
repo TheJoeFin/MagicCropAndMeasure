@@ -178,6 +178,51 @@
                         AutomationProperties.Name="Document image"
                         MouseDown="ShapeCanvas_MouseDown"
                         Stretch="Uniform" />
+                    <Canvas
+                        x:Name="WhiteboardMoveOverlay"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed">
+                        <Canvas.Resources>
+                            <DrawingBrush
+                                x:Key="TransparencyCheckerBrush"
+                                TileMode="Tile"
+                                Viewport="0,0,16,16"
+                                ViewportUnits="Absolute">
+                                <DrawingBrush.Drawing>
+                                    <DrawingGroup>
+                                        <GeometryDrawing Brush="#FFE5E7EB">
+                                            <GeometryDrawing.Geometry>
+                                                <RectangleGeometry Rect="0,0,16,16" />
+                                            </GeometryDrawing.Geometry>
+                                        </GeometryDrawing>
+                                        <GeometryDrawing Brush="#FFB8BDC7">
+                                            <GeometryDrawing.Geometry>
+                                                <GeometryGroup>
+                                                    <RectangleGeometry Rect="0,0,8,8" />
+                                                    <RectangleGeometry Rect="8,8,8,8" />
+                                                </GeometryGroup>
+                                            </GeometryDrawing.Geometry>
+                                        </GeometryDrawing>
+                                    </DrawingGroup>
+                                </DrawingBrush.Drawing>
+                            </DrawingBrush>
+                        </Canvas.Resources>
+                        <Path
+                            x:Name="WhiteboardMoveSourceMask"
+                            Fill="{StaticResource TransparencyCheckerBrush}"
+                            Visibility="Collapsed" />
+                        <Image
+                            x:Name="WhiteboardMovePatchPreview"
+                            Stretch="Fill"
+                            Visibility="Collapsed" />
+                        <Path
+                            x:Name="WhiteboardMoveSelectionPath"
+                            Fill="Transparent"
+                            Stroke="#0066FF"
+                            StrokeDashArray="4 2"
+                            StrokeThickness="2"
+                            Visibility="Collapsed" />
+                    </Canvas>
                     <c:NavigationInkCanvas
                         x:Name="DrawingCanvas"
                         Background="Transparent"
@@ -193,6 +238,7 @@
                     <c:NavigationInkCanvas
                         x:Name="MarkupCanvas"
                         Background="Transparent"
+                        EnableBarrelButtonSelection="True"
                         IsEnabled="False"
                         IsHitTestVisible="False"
                         SelectionMoved="MarkupCanvas_SelectionMoved"
@@ -1143,13 +1189,13 @@
                                             <wpfui:SymbolIcon Symbol="Scan24" />
                                         </MenuItem.Icon>
                                     </MenuItem>
-                                    <Separator x:Name="ObjectEraseSeparator" Visibility="Collapsed" />
+                                    <Separator x:Name="ObjectEraseSeparator" />
                                     <MenuItem
                                         Name="ObjectEraseMenuItem"
                                         Click="ObjectEraseMenuItem_Click"
                                         Header="Object Erase (AI)"
-                                        ToolTip="Use AI to erase objects from the image by painting over them"
-                                        Visibility="Collapsed">
+                                        IsEnabled="False"
+                                        ToolTip="Object Erase requires a supported Copilot+ PC">
                                         <MenuItem.Icon>
                                             <wpfui:SymbolIcon Symbol="Eraser24" />
                                         </MenuItem.Icon>
@@ -1550,7 +1596,7 @@
                                                 Unchecked="MarkupToolToggle_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="SelectObject24" />
+                                                        <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="ArrowMove24" />
                                                         <TextBlock VerticalAlignment="Center" Text="Select" />
                                                     </StackPanel>
                                                 </ToggleButton.Content>
@@ -1561,7 +1607,7 @@
                                                 Margin="0,4"
                                                 Checked="MarkupPenToggle_Checked"
                                                 Click="MarkupToolToggle_Clicked"
-                                                ToolTip="Freehand pen for drawing on the image"
+                                                ToolTip="Freehand pen; hold the pen barrel button while drawing to select ink"
                                                 Unchecked="MarkupToolToggle_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
@@ -1576,7 +1622,7 @@
                                                 Margin="0,4"
                                                 Checked="MarkupHighlighterToggle_Checked"
                                                 Click="MarkupToolToggle_Clicked"
-                                                ToolTip="Semi-transparent highlighter"
+                                                ToolTip="Semi-transparent highlighter; hold the pen barrel button while drawing to select ink"
                                                 Unchecked="MarkupToolToggle_Unchecked">
                                                 <ToggleButton.Content>
                                                     <StackPanel Orientation="Horizontal">
@@ -1695,7 +1741,7 @@
                                             <UniformGrid
                                                 x:Name="MarkupColorPalette"
                                                 Margin="4,0"
-                                                Columns="5"
+                                                Columns="6"
                                                 Rows="2">
                                                 <ToggleButton
                                                     x:Name="ColorRed"
@@ -1788,7 +1834,27 @@
                                                     Checked="MarkupColorButton_Checked"
                                                     Tag="Black"
                                                     ToolTip="Black" />
+                                                <ToggleButton
+                                                    x:Name="MarkupCustomColorButton"
+                                                    Width="28"
+                                                    Height="28"
+                                                    Margin="2"
+                                                    Background="#0066FF"
+                                                    Checked="MarkupColorButton_Checked"
+                                                    Tag="#0066FF"
+                                                    ToolTip="Custom color" />
                                             </UniformGrid>
+                                            <wpfui:Button
+                                                x:Name="MarkupEyedropperButton"
+                                                Width="150"
+                                                Margin="0,6,0,0"
+                                                Click="MarkupEyedropperButton_Click"
+                                                Content="Pick Image Color"
+                                                ToolTip="Pick a markup color from the image">
+                                                <wpfui:Button.Icon>
+                                                    <wpfui:SymbolIcon Symbol="Eyedropper24" />
+                                                </wpfui:Button.Icon>
+                                            </wpfui:Button>
                                             <Label Margin="0,6,0,0" Content="Size:" />
                                             <Slider
                                                 x:Name="MarkupSizeSlider"
@@ -1810,6 +1876,18 @@
                                         <StackPanel Orientation="Horizontal">
                                             <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="Eraser24" />
                                             <TextBlock VerticalAlignment="Center" Text="Clean Whiteboard" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        x:Name="MoveWhiteboardContentButton"
+                                        Width="150"
+                                        Margin="0,4"
+                                        HorizontalAlignment="Center"
+                                        Click="MoveWhiteboardContentButton_Click"
+                                        ToolTip="Select a piece of the image, move it, and rebuild the empty background">
+                                        <StackPanel Orientation="Horizontal">
+                                            <wpfui:SymbolIcon Margin="0,0,8,0" Symbol="SelectObject24" />
+                                            <TextBlock VerticalAlignment="Center" Text="Move Board Content" />
                                         </StackPanel>
                                     </Button>
                                     <wpfui:ProgressRing
@@ -2467,6 +2545,65 @@
                         Click="CancelGridStraightenButton_Click"
                         Content="Cancel"
                         ToolTip="Cancel grid straighten">
+                        <wpfui:Button.Icon>
+                            <wpfui:SymbolIcon Symbol="Dismiss24" />
+                        </wpfui:Button.Icon>
+                    </wpfui:Button>
+                </StackPanel>
+                <StackPanel
+                    x:Name="WhiteboardMoveButtonPanel"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    Orientation="Vertical"
+                    Visibility="Collapsed">
+                    <TextBlock
+                        Margin="0,4"
+                        FontWeight="SemiBold"
+                        Text="Move Board Content" />
+                    <TextBlock
+                        Width="170"
+                        Margin="0,0,0,8"
+                        FontSize="11"
+                        Foreground="{wpfui:ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Draw a closed shape around the content. Drag the selected copy to a new position, then apply."
+                        TextWrapping="Wrap" />
+                    <wpfui:ProgressRing
+                        x:Name="WhiteboardMoveProgressRing"
+                        Width="24"
+                        Height="24"
+                        Margin="0,2,0,8"
+                        HorizontalAlignment="Center"
+                        IsIndeterminate="True"
+                        Visibility="Collapsed" />
+                    <TextBlock
+                        x:Name="WhiteboardMoveStatusText"
+                        Width="170"
+                        Margin="0,0,0,8"
+                        FontSize="11"
+                        Foreground="{wpfui:ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Draw around the content to create a cutout."
+                        TextWrapping="Wrap" />
+                    <wpfui:Button
+                        x:Name="ApplyWhiteboardMoveButton"
+                        Width="180"
+                        Margin="0,6"
+                        Appearance="Primary"
+                        Click="ApplyWhiteboardMoveButton_Click"
+                        Content="Apply Move"
+                        Foreground="White"
+                        IsEnabled="False"
+                        ToolTip="Move the selected image content and rebuild the old background">
+                        <wpfui:Button.Icon>
+                            <wpfui:SymbolIcon Symbol="Checkmark24" />
+                        </wpfui:Button.Icon>
+                    </wpfui:Button>
+                    <wpfui:Button
+                        x:Name="CancelWhiteboardMoveButton"
+                        Width="180"
+                        Appearance="Danger"
+                        Click="CancelWhiteboardMoveButton_Click"
+                        Content="Cancel"
+                        ToolTip="Cancel the image move">
                         <wpfui:Button.Icon>
                             <wpfui:SymbolIcon Symbol="Dismiss24" />
                         </wpfui:Button.Icon>

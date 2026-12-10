@@ -164,6 +164,7 @@ public partial class EditorSurface
             CanvasTool.GridStraighten => ApplyGridStraightenButton,
             CanvasTool.PreciseRotate => ApplyRotationButton,
             CanvasTool.ObjectErase => ApplyObjectEraseButton,
+            CanvasTool.WhiteboardMove => ApplyWhiteboardMoveButton,
             CanvasTool.Threshold => ApplyThresholdButton,
             _ => null
         };
@@ -384,6 +385,7 @@ public partial class EditorSurface
         HideEdgeCorrectionControls();
         HideGridStraightenControls();
         HideObjectEraseControls();
+        HideWhiteboardMoveControls();
         if (isRotateMode)
             ToggleRotateMode(false);
     }
@@ -462,6 +464,7 @@ public partial class EditorSurface
         CanvasTool.MarkupRectangle => (WorkspaceAction.MarkupRectangle, "Markup rectangle"),
         CanvasTool.MarkupEllipse => (WorkspaceAction.MarkupEllipse, "Markup ellipse"),
         CanvasTool.MarkupEraser => (WorkspaceAction.MarkupEraser, "Markup eraser"),
+        CanvasTool.MarkupEyedropper => (WorkspaceAction.MarkupEyedropper, "Pick markup color"),
         CanvasTool.Crop => (WorkspaceAction.Crop, "Crop"),
         CanvasTool.Resize => (WorkspaceAction.Resize, "Resize"),
         CanvasTool.EdgeExtension => (WorkspaceAction.EdgeExtension, EdgeExtensionTitle),
@@ -472,6 +475,7 @@ public partial class EditorSurface
         CanvasTool.PreciseRotate => (WorkspaceAction.PreciseRotate, "Precise rotation"),
         CanvasTool.Perspective => (WorkspaceAction.Perspective, "Perspective"),
         CanvasTool.ObjectErase => (WorkspaceAction.ObjectErase, "Object erase"),
+        CanvasTool.WhiteboardMove => (WorkspaceAction.WhiteboardMove, "Move board content"),
         CanvasTool.WhitePicker => (WorkspaceAction.WhitePicker, "White point"),
         CanvasTool.BlackPicker => (WorkspaceAction.BlackPicker, "Black point"),
         CanvasTool.Threshold => (WorkspaceAction.Threshold, "Threshold"),

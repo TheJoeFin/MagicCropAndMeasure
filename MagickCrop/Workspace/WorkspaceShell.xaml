@@ -76,6 +76,8 @@
                             </MenuItem>
                             <MenuItem Header="Lens correction..." Icon="{ui:SymbolIcon Scan24}" Command="{Binding Run}" CommandParameter="LensCorrection" />
                             <MenuItem Header="Local area" Icon="{ui:SymbolIcon SelectObject24}" Command="{Binding Run}" CommandParameter="LocalArea" />
+                            <MenuItem Header="Object erase (AI)" Icon="{ui:SymbolIcon EraserMedium24}" Command="{Binding Run}" CommandParameter="ObjectErase"
+                                      ToolTip="Erase image objects using the Copilot+ PC NPU" />
                             <MenuItem Header="Image options" Icon="{ui:SymbolIcon Settings24}" Command="{Binding Run}" CommandParameter="ImageOptions" />
                         </MenuItem>
                         <MenuItem Header="_Measure" Style="{StaticResource WorkspaceMenuHeading}">
@@ -96,6 +98,7 @@
                                 <MenuItem Header="Clean whiteboard" Command="{Binding Run}" CommandParameter="CleanWhiteboard" />
                                 <MenuItem Header="Repair tiny stroke gaps" Command="{Binding Run}" CommandParameter="FillHollowStrokes" />
                                 <MenuItem Header="Convert to ink" Command="{Binding Run}" CommandParameter="ConvertToInk" />
+                                <MenuItem Header="Move board content" Icon="{ui:SymbolIcon ArrowMove24}" Command="{Binding Run}" CommandParameter="WhiteboardMove" />
                             </MenuItem>
                         </MenuItem>
                         <MenuItem AutomationProperties.AutomationId="ViewMenu" Header="_View" Style="{StaticResource WorkspaceMenuHeading}">
@@ -219,9 +222,11 @@
                     <MenuItem AutomationProperties.AutomationId="MarkupToolsRail" Header="Markup tools" Style="{StaticResource WorkspaceRailItem}">
                         <MenuItem.Icon><ui:SymbolIcon Symbol="Edit24" FontSize="18" /></MenuItem.Icon>
                         <MenuItem Header="Select" Icon="{ui:SymbolIcon Cursor24}" Command="{Binding Run}" CommandParameter="MarkupSelect" InputGestureText="V" ToolTip="Select markup (V)" />
-                        <MenuItem Header="Pen" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MarkupPen" InputGestureText="P" ToolTip="Markup pen (P)" />
+                        <MenuItem Header="Pen" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MarkupPen" InputGestureText="P" ToolTip="Markup pen (P); hold the pen barrel button to select ink" />
                         <MenuItem AutomationProperties.AutomationId="HighlighterRailChoice" Header="Highlighter" Icon="{ui:SymbolIcon Highlight24}" Command="{Binding Run}" CommandParameter="MarkupHighlighter" />
                         <MenuItem AutomationProperties.AutomationId="EraserRailChoice" Header="Eraser" Icon="{ui:SymbolIcon Eraser24}" Command="{Binding Run}" CommandParameter="MarkupEraser" />
+                        <MenuItem Header="Pick image color" Icon="{ui:SymbolIcon Color24}" Command="{Binding Run}" CommandParameter="MarkupEyedropper" />
+                        <MenuItem Header="Move board content" Icon="{ui:SymbolIcon ArrowMove24}" Command="{Binding Run}" CommandParameter="WhiteboardMove" />
                         <Separator />
                         <MenuItem Header="Line" Icon="{ui:SymbolIcon Line24}" Command="{Binding Run}" CommandParameter="MarkupLine" />
                         <MenuItem AutomationProperties.AutomationId="MarkupArrowRailChoice" Header="Arrow" Icon="{ui:SymbolIcon ArrowRight24}" Command="{Binding Run}" CommandParameter="MarkupArrow" />

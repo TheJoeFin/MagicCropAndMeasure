@@ -11,9 +11,9 @@ public enum WorkspaceAction
     ImageOptions, Histogram, LocalArea, WhitePicker, BlackPicker, Threshold, LensCorrection, ObjectErase,
     AutoContrast, BlackThreshold, WhiteThreshold, Grayscale, Invert, WhiteBalance, AutoLevels, AutoGamma,
     Blur, Despeckle, FindEdges,
-    MarkupSelect, MarkupPen, MarkupHighlighter, MarkupEraser, MarkupLine, MarkupArrow, MarkupRectangle,
+    MarkupSelect, MarkupPen, MarkupHighlighter, MarkupEraser, MarkupEyedropper, MarkupLine, MarkupArrow, MarkupRectangle,
     MarkupEllipse, MarkupText, MarkupStyle, MarkupSelectAll, MarkupDelete, HideMarkup, ClearMarkup,
-    CleanWhiteboard, FillHollowStrokes, ConvertToInk,
+    CleanWhiteboard, FillHollowStrokes, ConvertToInk, WhiteboardMove,
     Fit, ActualSize, Measurements, Navigator, SaveLayout, ResetLayout,
     ResetView, ToggleAllowOutside, ApplyTool, EdgeExtension
 }

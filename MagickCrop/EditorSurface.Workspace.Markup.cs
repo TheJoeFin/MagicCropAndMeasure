@@ -17,6 +17,7 @@ public partial class EditorSurface
             WorkspaceAction.MarkupPen => CanvasTool.MarkupPen,
             WorkspaceAction.MarkupHighlighter => CanvasTool.MarkupHighlighter,
             WorkspaceAction.MarkupEraser => CanvasTool.MarkupEraser,
+            WorkspaceAction.MarkupEyedropper => CanvasTool.MarkupEyedropper,
             WorkspaceAction.MarkupLine => CanvasTool.MarkupLine,
             WorkspaceAction.MarkupArrow => CanvasTool.MarkupArrow,
             WorkspaceAction.MarkupRectangle => CanvasTool.MarkupRectangle,

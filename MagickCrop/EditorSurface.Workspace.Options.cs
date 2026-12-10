@@ -105,6 +105,10 @@ public partial class EditorSurface
             CompactButton(ClearEraseMaskButton));
         AddActions(ObjectEraseButtonPanel, ApplyObjectEraseButton, CancelObjectEraseButton);
 
+        AddGroup(options, WhiteboardMoveButtonPanel,
+            WhiteboardMoveProgressRing, Notice(WhiteboardMoveStatusText));
+        AddActions(WhiteboardMoveButtonPanel, ApplyWhiteboardMoveButton, CancelWhiteboardMoveButton);
+
         var overlayOptions = new StackPanel();
         DetachFromPanel(ResizeScaleMeasurementsCheckBox);
         DetachFromPanel(ResizeScaleMarkupsCheckBox);
@@ -161,6 +165,7 @@ public partial class EditorSurface
             AutomationProperties.SetName(swatch, $"{swatch.ToolTip}");
         }
         workspaceMarkupOptions = AddGroup(options, null, MarkupColorPalette,
+            CompactButton(MarkupEyedropperButton, SymbolRegular.Eyedropper24, "Pick a markup color from the image"),
             Caption("Size"), CompactSlider(MarkupSizeSlider, "Markup size"));
 
         ShowWorkspaceOptions(OptionContext.None);
@@ -205,6 +210,7 @@ public partial class EditorSurface
             WorkspaceAction.EdgeExtension => "Drag the handles outward, or type pixels for each side.",
             WorkspaceAction.GridStraighten => "Drag the grid intersections onto features, then apply to straighten.",
             WorkspaceAction.ObjectErase => "Paint over the objects to remove, then apply.",
+            WorkspaceAction.WhiteboardMove => "Draw around the content, drag the cutout, then apply to rebuild the source background.",
             _ => null
         };
         workspaceOptionTitle.ToolTip = hint ?? title;

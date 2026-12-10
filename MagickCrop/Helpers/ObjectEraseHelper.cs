@@ -1,6 +1,8 @@
 using ImageMagick;
+using Microsoft.Graphics.Imaging;
 using Microsoft.Windows.AI;
 using Microsoft.Windows.AI.Imaging;
+using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Windows.Ink;
 using System.Windows.Media;
@@ -65,40 +67,87 @@ internal static class ObjectEraseHelper
         int imageWidth = (int)sourceImage.Width;
         int imageHeight = (int)sourceImage.Height;
 
-        // Convert source image to SoftwareBitmap
-        SoftwareBitmap imageBitmap = MagickImageToSoftwareBitmap(sourceImage);
-
-        // Create Gray8 mask from InkCanvas strokes (must run on UI thread)
-        SoftwareBitmap maskBitmap = CreateMaskFromStrokes(
+        using SoftwareBitmap imageBitmap = MagickImageToSoftwareBitmap(sourceImage);
+        using SoftwareBitmap maskBitmap = CreateMaskFromStrokes(
             maskStrokes, displayWidth, displayHeight, imageWidth, imageHeight);
+        return await EraseSoftwareBitmapAsync(imageBitmap, maskBitmap, allocate);
+    }
 
-        // Perform the erase
+    internal static async Task<string?> TryEraseShapeAsync(
+        string imagePath,
+        IReadOnlyList<System.Windows.Point> shape,
+        Func<string>? allocate = null)
+    {
+        if (!IsSupported())
+            return null;
+
+        try
+        {
+            await EnsureReadyAsync();
+            using MagickImage sourceImage = new(imagePath);
+            using SoftwareBitmap imageBitmap = MagickImageToSoftwareBitmap(sourceImage);
+            byte[] maskPixels = WhiteboardContentMover.CreateMaskBytes(
+                shape, (int)sourceImage.Width, (int)sourceImage.Height, out _);
+            using SoftwareBitmap maskBitmap = new(
+                BitmapPixelFormat.Gray8,
+                (int)sourceImage.Width,
+                (int)sourceImage.Height,
+                BitmapAlphaMode.Ignore);
+            maskBitmap.CopyFromBuffer(maskPixels.AsBuffer());
+            return await EraseSoftwareBitmapAsync(imageBitmap, maskBitmap, allocate);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning(
+                "Windows AI object erase was unavailable; using CPU inpainting. {0}",
+                ex.Message);
+            return null;
+        }
+    }
+
+    private static async Task<string> EraseSoftwareBitmapAsync(
+        SoftwareBitmap imageBitmap,
+        SoftwareBitmap maskBitmap,
+        Func<string>? allocate)
+    {
         using ImageObjectRemover remover = await ImageObjectRemover.CreateAsync();
-        SoftwareBitmap resultBitmap = remover.RemoveFromSoftwareBitmap(imageBitmap, maskBitmap);
-
-        // Save result to a temp file via MagickImage
-        string tempPath = await Task.Run(() => SoftwareBitmapToTempFile(resultBitmap, allocate));
-
-        imageBitmap.Dispose();
-        maskBitmap.Dispose();
-        resultBitmap.Dispose();
-
-        return tempPath;
+        using ImageBuffer imageBuffer = ImageBuffer.CreateForSoftwareBitmap(imageBitmap);
+        using ImageBuffer maskBuffer = ImageBuffer.CreateForSoftwareBitmap(maskBitmap);
+        using ImageBuffer resultBuffer = await Task.Run(
+            () => remover.RemoveFromImageBuffer(imageBuffer, maskBuffer));
+        using SoftwareBitmap resultBitmap = resultBuffer.CopyToSoftwareBitmap();
+        return await Task.Run(
+            () => SoftwareBitmapToTempFile(resultBitmap, allocate));
     }
 
     private static SoftwareBitmap MagickImageToSoftwareBitmap(MagickImage image)
     {
-        // Ensure BGRA byte order
         byte[] bgra = image.GetPixelsUnsafe().ToByteArray(PixelMapping.BGRA)
             ?? throw new InvalidOperationException("Failed to read pixel data from image.");
 
-        SoftwareBitmap sb = new(
+        SoftwareBitmap sb = SoftwareBitmapFromBytes(
+            bgra,
             BitmapPixelFormat.Bgra8,
             (int)image.Width,
-            (int)image.Height,
-            BitmapAlphaMode.Premultiplied);
+            (int)image.Height);
+        return sb;
+    }
 
-        sb.CopyFromBuffer(bgra.AsBuffer());
+    private static SoftwareBitmap SoftwareBitmapFromBytes(
+        byte[] pixels,
+        BitmapPixelFormat format,
+        int width,
+        int height)
+    {
+        SoftwareBitmap sb = new(
+            format,
+            width,
+            height,
+            format == BitmapPixelFormat.Gray8
+                ? BitmapAlphaMode.Ignore
+                : BitmapAlphaMode.Premultiplied);
+
+        sb.CopyFromBuffer(pixels.AsBuffer());
         return sb;
     }
 

@@ -373,6 +373,11 @@ public partial class EditorSurface
             markupMarqueeStartPoint = null;
             MarkupMarqueeRectangle.Visibility = Visibility.Collapsed;
         }
+        if (draggingMode is DraggingMode.WhiteboardMoveSelect or DraggingMode.WhiteboardMoveDrag)
+        {
+            HideWhiteboardMoveControls();
+            return;
+        }
         EndTransformHandleDrag();
         CancelMeasurementPlacement();
         CancelConstructionGesture();

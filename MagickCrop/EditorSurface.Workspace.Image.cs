@@ -9,7 +9,13 @@ namespace MagickCrop;
 public partial class EditorSurface
 {
     internal FrameworkElement? WorkspaceHistogram { get; private set; }
-    internal bool WorkspaceSupportsObjectErase => ObjectEraseMenuItem.Visibility == Visibility.Visible;
+    internal bool WorkspaceSupportsObjectErase { get; private set; }
+
+    private void SetWorkspaceObjectEraseSupport(bool supported)
+    {
+        WorkspaceSupportsObjectErase = supported;
+        WorkspaceCapabilitiesChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private void PrepareWorkspaceHistogram()
     {
@@ -27,7 +33,7 @@ public partial class EditorSurface
 
     private static bool NeedsImageOptions(WorkspaceAction action) => action is WorkspaceAction.ImageOptions or
         WorkspaceAction.Threshold or WorkspaceAction.LocalArea or WorkspaceAction.WhitePicker or WorkspaceAction.BlackPicker
-        or WorkspaceAction.ObjectErase;
+        or WorkspaceAction.ObjectErase or WorkspaceAction.WhiteboardMove;
 
     private async Task<bool> TryRunWorkspaceImageActionAsync(WorkspaceAction action)
     {
@@ -97,6 +103,9 @@ public partial class EditorSurface
                 break;
             case WorkspaceAction.ObjectErase:
                 BeginObjectErase();
+                break;
+            case WorkspaceAction.WhiteboardMove:
+                BeginWhiteboardMove();
                 break;
         }
         return true;

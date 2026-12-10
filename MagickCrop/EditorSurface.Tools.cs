@@ -10,8 +10,8 @@ public partial class EditorSurface
         None, Distance, Angle, Rectangle, Polygon, Circle, HorizontalGuide, VerticalGuide, Ink,
         ConstructionEdge, ConstructionPoint, ConstructionLine, ConstructionBoundary, ConstructionFace,
         Crop, Resize, EdgeExtension, Perspective, TriFold, UnWarp, EdgeCorrection, GridStraighten, PreciseRotate,
-        ObjectErase, Threshold, LocalArea, WhitePicker, BlackPicker,
-        MarkupSelect, MarkupPen, MarkupHighlighter, MarkupEraser, MarkupLine, MarkupArrow,
+        ObjectErase, Threshold, LocalArea, WhitePicker, BlackPicker, WhiteboardMove,
+        MarkupSelect, MarkupPen, MarkupHighlighter, MarkupEraser, MarkupEyedropper, MarkupLine, MarkupArrow,
         MarkupRectangle, MarkupEllipse, MarkupText
     }
 
@@ -36,6 +36,7 @@ public partial class EditorSurface
         isObjectEraseMode ? CanvasTool.ObjectErase :
         isWhitePointPickerMode ? CanvasTool.WhitePicker :
         isBlackPointPickerMode ? CanvasTool.BlackPicker :
+        isWhiteboardMoveMode ? CanvasTool.WhiteboardMove :
         thresholdActive ? CanvasTool.Threshold :
         localAreaActive ? CanvasTool.LocalArea : CanvasTool.None;
 

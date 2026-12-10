@@ -20,6 +20,8 @@ public enum DraggingMode
     MarkupText,
     MarkupGroupSelect,
     MarkupGroupMove,
+    WhiteboardMoveSelect,
+    WhiteboardMoveDrag,
 
     /// <summary>Dragging an existing construction point.</summary>
     ConstructionPoint,
