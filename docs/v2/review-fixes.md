@@ -41,8 +41,8 @@ Labels: **v2 regression** = introduced by the v2 workspace. **pre-existing** = a
 
 - [x] **V2-R01 - Stop format errors from crashing the app.** v2 regression, confirmed by probe.
 - [x] **V2-R02 - Treat untouched file-backed images as clean.** v2 regression, confirmed by probe.
-- [ ] **V2-R03 - Give recovery files a lifecycle: ownership, cleanup, and a restore prompt.** v2 regression, from code.
-- [ ] **V2-R04 - Don't let background recovery writes block Save or Close.** v2 regression, from code.
+- [ ] **V2-R03 - Give recovery files a lifecycle: ownership, cleanup, and a restore prompt.** v2 regression, from code. Implemented; crash/restart prompt pending (V2-R-T1).
+- [ ] **V2-R04 - Don't let background recovery writes block Save or Close.** v2 regression, from code. Implemented; opening a stored-image archive in the v1 build pending (V2-R-T1).
 - [ ] **V2-R-T1 - Checkpoint: P0 verified on the desktop.**
 
 ### P1 - Performance and resource lifetime
@@ -833,4 +833,6 @@ dotnet vstest .\MagickCrop.Tests\bin\x64\Release\net10.0-windows10.0.20348.0\Mag
 | 2026-11-29 | V2-R20 | `bb5e90f` | Architecture and test commands refreshed; neither platform build reported CS0067, CS8602 or MVVMTK0045. Unrelated existing warnings remain. | V2-R-T3 |
 | 2026-11-29 | V2-R-T3 | _pending_ | [Workflow parity and workspace UX](review-fixes-test-plan.md#3-workflow-parity-and-workspace-ux-v2-r-t3-and-v2-04-t2) awaits desktop results. | V2-04-T2 |
 | 2026-11-29 | V2-R21 | `c1fa488` | Approved lossless session images, JPEG archives. Tests compare alpha and decoded pixels through four rotations and Reset, verify the JPEG signature, and exercise v1 round-trips. Legacy archive writing is unchanged. | V2-R-T3 |
+| 2026-12-09 | Suite | `9e0f37c` + test fix | `dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=x64`: 286/287 on Windows 11 x64 build, .NET SDK 10. The one failure, `LegacyEdgeExtensionUndoRestoresTheOriginalLayoutAndMeasurements`, threw `IOException` deleting a scratch PNG in its own `finally`; it passed alone. Cleanup now retries through `DeleteWhenReleased`. Full rerun after the fix: 287/287 (one run; the flake was not reproduced either way, so this is not proof it is gone). R03 and R04 code re-read against their specs and match; their desktop checks are still open. 36 commits since `c1fa488` (edge extension, whiteboard ink, aspect picker, perspective outline) are not covered by this log or the 05 matrix. | V2-R-T1 |
+| 2026-12-09 | Suite rerun | `9e0f37c` + uncommitted tests | x64 Release build: 0 errors, only NuGet warnings (no CS0067, CS8602, MVVMTK0045). `CompatibilityMatrixTests` 3/3. `LegacyEdgeExtensionUndoRestoresTheOriginalLayoutAndMeasurements` passed 10/10 in isolation. Full suite 290/290 on two consecutive runs, none skipped. No flake seen in 12 runs of the full suite or the isolated test combined. Desktop and installed-build items remain open. | V2-R-T1 |
 | 2026-11-29 | V2-R22 | `c1fa488` | Workspace theme applied before first Show; docked Navigator and Histogram chrome uses theme resources. Legacy startup remains Dark. Screenshots, contrast and startup flash checks are pending. | V2-05B |

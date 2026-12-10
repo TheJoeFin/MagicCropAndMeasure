@@ -624,9 +624,32 @@ public sealed class WorkspaceImageWorkflowTests
                 host.RootVisual = null;
                 editor.StopEditor();
                 foreach (string path in workingImages)
-                    File.Delete(path);
+                    DeleteWhenReleased(path);
             }
         });
+    }
+
+    // WPF may keep a decoded bitmap's file handle until the finalizer runs, so retry briefly.
+    private static void DeleteWhenReleased(string path)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.Sleep(50);
+            }
+            catch (IOException)
+            {
+                return; // Scratch files in %TEMP% are swept later; cleanup must not fail the test.
+            }
+        }
     }
 
     [TestMethod]
