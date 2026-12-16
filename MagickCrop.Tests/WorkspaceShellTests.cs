@@ -135,7 +135,8 @@ public sealed class WorkspaceShellTests
         {
             string scratch = Directory.CreateTempSubdirectory("MagickCrop-CompactChrome-").FullName;
             string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
-            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            // Own settings, so a tool-label preference saved on this machine cannot widen the rail.
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), new AppSettingsService(scratch));
             var root = WpfTestDispatcher.DetachShellRoot(shell);
             root.Width = shell.MinWidth;
             root.Height = shell.MinHeight;
@@ -277,11 +278,12 @@ public sealed class WorkspaceShellTests
         {
             string scratch = Directory.CreateTempSubdirectory("MagickCrop-RailRoom-").FullName;
             string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
-            var shell = new WorkspaceShell(new WorkspaceStorage(scratch));
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), new AppSettingsService(scratch));
             var root = WpfTestDispatcher.DetachShellRoot(shell);
             const double titleBar = 32; // The detached root has no title bar, so heights below are window heights.
+            const double tall = 1540; // Room for every tile above the labels toggle.
             root.Width = 800;
-            root.Height = 1500 - titleBar;
+            root.Height = tall - titleBar;
             using var source = new HwndSource(new HwndSourceParameters("Tool rail room", 1180, 820) { WindowStyle = 0 });
             try
             {
@@ -327,7 +329,7 @@ public sealed class WorkspaceShellTests
                 Assert.AreEqual("MarkupRectangle", WorkspaceRail.GetPrimaryAction(markup));
                 AssertRailFits();
 
-                root.Height = 1500 - titleBar;
+                root.Height = tall - titleBar;
                 await LayoutAsync();
                 Assert.IsTrue(flyouts.All(flyout => !flyout.IsVisible));
                 Assert.IsTrue(Tile("MarkupRectangle").IsVisible && Tile("MarkupRectangle").IsChecked);
@@ -352,10 +354,170 @@ public sealed class WorkspaceShellTests
                 Assert.IsFalse(shown[0] is Separator || shown[^1] is Separator, "The rail starts or ends with a separator.");
                 Assert.IsFalse(shown.Zip(shown.Skip(1)).Any(pair => pair.First is Separator && pair.Second is Separator),
                     "The rail shows two separators in a row.");
+                // Without labels the tools end above the labels toggle, with no need to scroll.
                 var last = shown[^1];
-                double bottom = last.TranslatePoint(new Point(0, last.ActualHeight), shell.ToolRailHost).Y;
-                Assert.IsTrue(bottom <= shell.ToolRailHost.ActualHeight,
-                    $"The rail overflows its {shell.ToolRailHost.ActualHeight:0} DIP by {bottom - shell.ToolRailHost.ActualHeight:0}.");
+                double bottom = last.TranslatePoint(new Point(0, last.ActualHeight), shell.ToolRailScroller).Y;
+                Assert.IsTrue(bottom <= shell.ToolRailScroller.ActualHeight,
+                    $"The rail overflows its {shell.ToolRailScroller.ActualHeight:0} DIP by {bottom - shell.ToolRailScroller.ActualHeight:0}.");
+                Assert.IsTrue(shell.ToolLabelsToggle.IsVisible);
+            }
+
+            async Task LayoutAsync()
+            {
+                root.UpdateLayout();
+                await root.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+            }
+        });
+    }
+
+    [TestMethod]
+    public void ToolLabelsListEveryToolByNameInAScrollingRailAndAreRemembered()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            string scratch = Directory.CreateTempSubdirectory("MagickCrop-RailLabels-").FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
+            var settings = new AppSettingsService(scratch);
+            var shell = new WorkspaceShell(new WorkspaceStorage(Path.Combine(scratch, "first")), settings);
+            WorkspaceShell? reopened = null;
+            var root = WpfTestDispatcher.DetachShellRoot(shell);
+            const double titleBar = 32; // The detached root has no title bar, so heights below are window heights.
+            root.Width = 800;
+            root.Height = shell.MinHeight - titleBar;
+            using var source = new HwndSource(new HwndSourceParameters("Tool rail labels", 1180, 820) { WindowStyle = 0 });
+            try
+            {
+                source.RootVisual = root;
+                await LayoutAsync();
+                double compactWidth = shell.ToolRailHost.ActualWidth;
+                Assert.IsFalse(settings.ShowToolLabels);
+                Assert.IsFalse(shell.ToolLabelsToggle.IsChecked == true);
+                Assert.AreEqual("Show tool labels", AutomationProperties.GetName(shell.ToolLabelsToggle));
+
+                // The view can change before any document is open; the menu item and the toggle agree.
+                Assert.IsFalse(shell.ToolRail.IsEnabled);
+                Assert.IsTrue(shell.ToolLabelsToggle.IsEnabled && shell.Run.CanExecute("ToggleToolLabels"));
+                await shell.Run.ExecuteAsync("ToggleToolLabels");
+                await LayoutAsync();
+                Assert.IsTrue(shell.ToolLabelsToggle.IsChecked == true && shell.ShowToolLabelsItem.IsChecked);
+                Assert.IsTrue(new AppSettingsService(scratch).ShowToolLabels, "The choice should be saved at once.");
+                Assert.IsTrue(shell.ToolRailHost.ActualWidth > compactWidth * 4);
+
+                Assert.IsTrue(await shell.OpenAsync(fixture));
+                await LayoutAsync();
+                var flyouts = shell.ToolRail.Items.OfType<MenuItem>().Where(item => item.HasItems).ToArray();
+                Assert.IsTrue(flyouts.All(flyout => !flyout.IsVisible), "Labels put every tool in the list.");
+                var tiles = Shown().OfType<MenuItem>().ToArray();
+                CollectionAssert.AreEquivalent(
+                    flyouts.SelectMany(flyout => flyout.Items.OfType<MenuItem>()).Select(choice => choice.CommandParameter)
+                        .Append("Pan").Append("Distance").ToArray(),
+                    tiles.Select(tile => tile.CommandParameter).ToArray());
+                // The scroll bar is drawn over the list, so the tiles must stop short of it.
+                var scrollBar = (ScrollBar)shell.ToolRailScroller.Template.FindName("PART_VerticalScrollBar", shell.ToolRailScroller);
+                Assert.IsTrue(scrollBar.IsVisible);
+                double scrollBarLeft = scrollBar.TranslatePoint(new Point(), shell.ToolRailScroller).X;
+                foreach (var tile in tiles)
+                {
+                    var caption = (TextBlock)tile.Template.FindName("Caption", tile);
+                    Assert.IsTrue(caption.IsVisible && caption.Text == (string)tile.Header && caption.Text.Length > 0);
+                    Assert.IsTrue(caption.ActualWidth >= FullWidth(caption) - 0.5, $"'{caption.Text}' is cut short in the rail.");
+                    double right = tile.TranslatePoint(new Point(tile.ActualWidth, 0), shell.ToolRailScroller).X;
+                    Assert.IsTrue(right <= scrollBarLeft + 0.5,
+                        $"'{caption.Text}' ends at {right:0}, under the scroll bar at {scrollBarLeft:0} ({scrollBar.ActualWidth:0} DIP wide).");
+                }
+                Assert.AreEqual("R", ((TextBlock)Tile("Rectangle").Template.FindName("Shortcut", Tile("Rectangle"))).Text);
+                CollectionAssert.AreEqual(
+                    new[] { "Transform tools", "Pickers and regions", "Measure", "Shapes and guides", "Construction tools", "Markup tools" },
+                    Shown().OfType<Separator>().Select(WorkspaceRail.GetHeading).ToArray(),
+                    "With labels, each group is named and the separators give way to the headings.");
+                foreach (var heading in Shown().OfType<Separator>())
+                {
+                    var text = (TextBlock)VisualTreeHelper.GetChild(heading, 0);
+                    Assert.AreEqual(WorkspaceRail.GetHeading(heading), text.Text, "The heading should draw its name.");
+                    Assert.AreEqual(WorkspaceRail.GetHeading(heading), AutomationProperties.GetName(heading));
+                }
+                Assert.IsTrue(shell.ToolRailScroller.ScrollableHeight > 0, "A short window should scroll the list.");
+                Assert.AreEqual(0, shell.ToolRailScroller.VerticalOffset);
+
+                // A tool picked by its shortcut scrolls into view, and resizing does not fold the list.
+                await shell.Run.ExecuteAsync("MarkupText");
+                await LayoutAsync();
+                Assert.IsTrue(Tile("MarkupText").IsChecked);
+                Assert.IsTrue(shell.ToolRailScroller.VerticalOffset > 0);
+                AssertInView(Tile("MarkupText"));
+                root.Height = 820 - titleBar;
+                await LayoutAsync();
+                Assert.IsTrue(flyouts.All(flyout => !flyout.IsVisible));
+
+                // A narrow window keeps the icon rail so the document keeps its room, says why, and keeps the choice.
+                root.Width = shell.MinWidth;
+                await LayoutAsync();
+                Assert.AreEqual(compactWidth, shell.ToolRailHost.ActualWidth, 0.5);
+                Assert.IsFalse(shell.ToolLabelsToggle.IsEnabled, "The toggle stays enabled in a narrow window.");
+                // A menu item asks the command only when its menu opens, so ask the command for the View menu's item.
+                Assert.IsFalse(shell.Run.CanExecute("ToggleToolLabels"));
+                Assert.IsFalse(shell.ToolLabelsToggle.IsChecked == true || shell.ShowToolLabelsItem.IsChecked);
+                Assert.AreEqual("Widen the window to show tool labels", shell.ToolLabelsToggle.ToolTip);
+                Assert.IsTrue(new AppSettingsService(scratch).ShowToolLabels);
+                root.Width = 800;
+                await LayoutAsync();
+                Assert.IsTrue(shell.ToolLabelsToggle.IsEnabled && shell.ToolLabelsToggle.IsChecked == true);
+                Assert.IsTrue(shell.ToolRailHost.ActualWidth > compactWidth * 4);
+                AssertInView(Tile("MarkupText"));
+
+                // Back to icons: the rail fits the window again and the group shows the tool in use.
+                root.Height = shell.MinHeight - titleBar;
+                await LayoutAsync();
+                await shell.Run.ExecuteAsync("ToggleToolLabels");
+                await LayoutAsync();
+                Assert.IsFalse(new AppSettingsService(scratch).ShowToolLabels);
+                Assert.AreEqual(compactWidth, shell.ToolRailHost.ActualWidth, 0.5);
+                Assert.AreEqual(0, shell.ToolRailScroller.VerticalOffset);
+                Assert.IsTrue(flyouts.All(flyout => flyout.IsVisible), "The minimum window folds every group.");
+                Assert.AreEqual("Active", flyouts.Single(flyout => Equals(flyout.Header, "Markup tools")).Tag);
+                var shown = Shown().ToArray();
+                Assert.IsFalse(shown.OfType<Separator>().Any(separator => WorkspaceRail.GetHeading(separator) is not null));
+                Assert.IsFalse(shown.OfType<MenuItem>().Any(item => ((TextBlock)item.Template.FindName("Caption", item)).IsVisible));
+                Assert.IsTrue(shown[^1].TranslatePoint(new Point(0, shown[^1].ActualHeight), shell.ToolRailScroller).Y
+                    <= shell.ToolRailScroller.ActualHeight);
+
+                // A new window opens in the view chosen last.
+                await shell.Run.ExecuteAsync("ToggleToolLabels");
+                reopened = new WorkspaceShell(new WorkspaceStorage(Path.Combine(scratch, "second")), new AppSettingsService(scratch));
+                Assert.IsTrue(reopened.ToolLabelsToggle.IsChecked == true && reopened.ShowToolLabelsItem.IsChecked);
+                Assert.IsTrue(WorkspaceRail.GetShowsLabels(reopened.ToolRailHost));
+            }
+            finally
+            {
+                source.RootVisual = null;
+                await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray());
+                shell.Close();
+                reopened?.Close();
+                Directory.Delete(scratch, recursive: true);
+            }
+
+            IEnumerable<FrameworkElement> Shown() =>
+                shell.ToolRail.Items.OfType<FrameworkElement>().Where(item => item.IsVisible);
+            MenuItem Tile(string action) => shell.ToolRail.Items.OfType<MenuItem>()
+                .Single(item => !item.HasItems && Equals(item.CommandParameter, action));
+
+            void AssertInView(FrameworkElement item)
+            {
+                double top = item.TranslatePoint(new Point(), shell.ToolRailScroller).Y;
+                Assert.IsTrue(top >= 0 && top + item.ActualHeight <= shell.ToolRailScroller.ViewportHeight + 0.5,
+                    $"The active tool is at {top:0} in a {shell.ToolRailScroller.ViewportHeight:0} DIP list.");
+            }
+
+            static double FullWidth(TextBlock text)
+            {
+                var copy = new TextBlock
+                {
+                    Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize,
+                    FontWeight = text.FontWeight, FontStyle = text.FontStyle
+                };
+                copy.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return copy.DesiredSize.Width;
             }
 
             async Task LayoutAsync()

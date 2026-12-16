@@ -31,6 +31,17 @@ public partial class WorkspaceShell : FluentWindow
         ["TransformToolsRail", "ShapesRail", "MarkupToolsRail", "PickersRail", "ConstructionToolsRail"];
     // A group unfolds only with this much to spare, so a taller options strip does not fold the tool just picked.
     private const double RailUnfoldSlack = 20;
+    // With labels the rail is a scrolling list wide enough for the longest tool name and its shortcut.
+    private const double LabelledRailWidth = 210;
+    // WPF-UI draws the scroll bar over the content, so the labelled list keeps clear of it.
+    private const double RailScrollBarRoom = 14;
+    private const string ToolLabelsHint = "Show tool labels";
+    private const string NarrowToolLabelsHint = "Widen the window to show tool labels";
+    private readonly double compactRailWidth;
+    private bool railShowsLabels;
+    // Labels never leave the documents less room than the icon rail leaves them in the narrowest window.
+    private bool railLabelsFit = true;
+    private double LabelledRailMinWindowWidth => MinWidth + LabelledRailWidth - compactRailWidth;
     private readonly List<RailGroup> railGroups = [];
     private readonly Dictionary<FrameworkElement, RailGroup> railItemGroups = [];
     private readonly HashSet<RailGroup> unfoldedRailGroups = [];
@@ -65,7 +76,9 @@ public partial class WorkspaceShell : FluentWindow
         RemoveRecent = new(RemoveRecentAsync);
         InitializeComponent();
         DataContext = this;
+        compactRailWidth = ToolRailHost.Width;
         BuildRailTiles();
+        ShowToolLabels(this.appSettings.ShowToolLabels);
         EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
         AddInputHost(this);
 
@@ -239,6 +252,11 @@ public partial class WorkspaceShell : FluentWindow
                     layoutCanAutosave = true;
                     Report("Default pane layout restored.");
                     break;
+                case WorkspaceAction.ToggleToolLabels:
+                    appSettings.ShowToolLabels = !railShowsLabels;
+                    appSettings.Save();
+                    ShowToolLabels(appSettings.ShowToolLabels);
+                    break;
                 default:
                     if (action == WorkspaceAction.Threshold)
                         dockHost.ShowPane(histogram.Id);
@@ -263,6 +281,8 @@ public partial class WorkspaceShell : FluentWindow
             or WorkspaceAction.Navigator or WorkspaceAction.Measurements or WorkspaceAction.Histogram
             or WorkspaceAction.SaveLayout or WorkspaceAction.ResetLayout)
             return true;
+        if (action == WorkspaceAction.ToggleToolLabels)
+            return railLabelsFit;
         if (action == WorkspaceAction.Camera)
             return cameraAvailable && !capturingPhoto;
         if (activeTab is not { } target || target.Surface.ViewModel.IsBusy)
@@ -539,10 +559,14 @@ public partial class WorkspaceShell : FluentWindow
 
     private void UpdateToolRail(WorkspaceAction? action, bool force)
     {
-        if (!force && action == activeRailTool)
+        bool changed = action != activeRailTool;
+        if (!force && !changed)
             return;
 
         activeRailTool = action;
+        // Only a new tool scrolls the list, so other refreshes leave the user's scroll position alone.
+        if (changed)
+            BringActiveRailToolIntoView();
         string? command = action?.ToString();
         foreach (var item in ToolRail.Items.OfType<MenuItem>())
         {
@@ -584,19 +608,24 @@ public partial class WorkspaceShell : FluentWindow
 
     private sealed record RailGroup(MenuItem Flyout, MenuItem[] Tiles, Separator Before, Separator After);
 
-    // Each flyout gets a one-click tile per choice, shown in its place when the rail is tall enough.
+    // Each flyout gets a one-click tile per choice, shown in its place when the rail is tall enough,
+    // and a heading that names the tiles when the rail shows labels.
     private void BuildRailTiles()
     {
         var tileStyle = (Style)FindResource("WorkspaceRailItem");
         var separatorStyle = (Style)FindResource("WorkspaceRailSeparator");
+        var headingStyle = (Style)FindResource("WorkspaceRailHeading");
         var groups = new List<RailGroup>();
         foreach (var flyout in ToolRail.Items.OfType<MenuItem>().Where(item => item.HasItems).ToArray())
         {
             var group = new RailGroup(flyout,
                 flyout.Items.OfType<MenuItem>().Select(choice => CreateRailTile(choice, tileStyle)).ToArray(),
                 new Separator { Style = separatorStyle }, new Separator { Style = separatorStyle });
+            var heading = new Separator { Style = headingStyle };
+            WorkspaceRail.SetHeading(heading, (string)flyout.Header);
             FrameworkElement[] members = [flyout, group.Before, .. group.Tiles, group.After];
             int index = ToolRail.Items.IndexOf(flyout);
+            ToolRail.Items.Insert(++index, heading);
             foreach (var item in members[1..])
                 ToolRail.Items.Insert(++index, item);
             foreach (var item in members)
@@ -604,7 +633,6 @@ public partial class WorkspaceShell : FluentWindow
             groups.Add(group);
         }
         railGroups.AddRange(groups.OrderBy(Rank));
-        ShowRailGroups(new HashSet<RailGroup>());
 
         static int Rank(RailGroup group)
         {
@@ -634,16 +662,69 @@ public partial class WorkspaceShell : FluentWindow
         return tile;
     }
 
-    private void ToolRailHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    // With labels every group is unfolded into a list that scrolls; without them the rail fits the window.
+    private void ShowToolLabels(bool labels)
+    {
+        railShowsLabels = labels;
+        WorkspaceRail.SetShowsLabels(ToolRailHost, labels);
+        ToolRailHost.Width = labels ? LabelledRailWidth : compactRailWidth;
+        ToolRailScroller.VerticalScrollBarVisibility = labels ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        ToolRailScroller.PanningMode = labels ? PanningMode.VerticalOnly : PanningMode.None;
+        ToolRail.Margin = new Thickness(0, 0, labels ? RailScrollBarRoom : 0, 0);
+        ToolLabelsToggle.IsChecked = labels;
+        ShowToolLabelsItem.IsChecked = labels;
+        if (labels)
+        {
+            ShowRailGroups(railGroups.ToHashSet());
+            BringActiveRailToolIntoView();
+        }
+        else
+        {
+            ToolRailScroller.ScrollToTop();
+            FitToolRail(force: true);
+        }
+    }
+
+    // Waits for layout, because a tile that has just been shown has no size to scroll to.
+    private void BringActiveRailToolIntoView()
+    {
+        if (railShowsLabels)
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (railShowsLabels && ToolRail.Items.OfType<MenuItem>().FirstOrDefault(item => item.IsChecked && item.IsVisible) is { } tile)
+                    tile.BringIntoView();
+            }, DispatcherPriority.Loaded);
+    }
+
+    // A narrow window keeps the icon rail, without forgetting that labels were chosen.
+    private void ShellRoot_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool fit = e.NewSize.Width >= LabelledRailMinWindowWidth;
+        if (fit == railLabelsFit)
+            return;
+        railLabelsFit = fit;
+        ToolLabelsToggle.ToolTip = fit ? ToolLabelsHint : NarrowToolLabelsHint;
+        AutomationProperties.SetHelpText(ToolLabelsToggle, fit ? "" : NarrowToolLabelsHint);
+        ShowToolLabels(fit && appSettings.ShowToolLabels);
+        Run.NotifyCanExecuteChanged();
+    }
+
+    private void ToolRailScroller_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.HeightChanged)
             FitToolRail();
     }
 
+    // Panning past either end of the list must not move the window.
+    private void ToolRailScroller_ManipulationBoundaryFeedback(object? sender, ManipulationBoundaryFeedbackEventArgs e) =>
+        e.Handled = true;
+
     // The rail's height comes from the window, not its items, so changing them cannot loop back here.
-    private void FitToolRail()
+    private void FitToolRail(bool force = false)
     {
-        double room = ToolRailHost.ActualHeight - ToolRailHost.Padding.Top - ToolRailHost.Padding.Bottom;
+        if (railShowsLabels)
+            return;
+        double room = ToolRailScroller.ActualHeight;
         var unfolded = new HashSet<RailGroup>(unfoldedRailGroups);
         foreach (var group in Enumerable.Reverse(railGroups))
             if (RailHeight(unfolded) > room)
@@ -651,7 +732,7 @@ public partial class WorkspaceShell : FluentWindow
         foreach (var group in railGroups)
             if (!unfolded.Contains(group) && RailHeight(new HashSet<RailGroup>(unfolded) { group }) + RailUnfoldSlack <= room)
                 unfolded.Add(group);
-        if (!unfolded.SetEquals(unfoldedRailGroups))
+        if (force || !unfolded.SetEquals(unfoldedRailGroups))
             ShowRailGroups(unfolded);
     }
 
@@ -661,17 +742,18 @@ public partial class WorkspaceShell : FluentWindow
         unfoldedRailGroups.UnionWith(unfolded);
         foreach (var group in unfolded)
             group.Flyout.IsSubmenuOpen = false;
-        var shown = ShownRailItems(unfolded).ToHashSet();
+        var shown = ShownRailItems(unfolded, railShowsLabels).ToHashSet();
         foreach (FrameworkElement item in ToolRail.Items)
             item.Visibility = shown.Contains(item) ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // Rail items take fixed heights from WorkspaceRailItem and WorkspaceRailSeparator.
+    // Without labels, rail items take fixed heights from WorkspaceRailItem and WorkspaceRailSeparator.
     private double RailHeight(IReadOnlySet<RailGroup> unfolded) =>
-        ShownRailItems(unfolded).Sum(item => item.Height + item.Margin.Top + item.Margin.Bottom);
+        ShownRailItems(unfolded, labels: false).Sum(item => item.Height + item.Margin.Top + item.Margin.Bottom);
 
     // A separator shows only between two shown tools, so adjacent groups share one.
-    private IEnumerable<FrameworkElement> ShownRailItems(IReadOnlySet<RailGroup> unfolded)
+    // With labels, headings take the place of separators and show only above a shown tool.
+    private IEnumerable<FrameworkElement> ShownRailItems(IReadOnlySet<RailGroup> unfolded, bool labels)
     {
         Separator? pending = null;
         bool started = false;
@@ -681,7 +763,10 @@ public partial class WorkspaceShell : FluentWindow
                 continue;
             if (item is Separator separator)
             {
-                if (started)
+                bool heading = WorkspaceRail.GetHeading(separator) is not null;
+                if (heading && labels)
+                    pending = separator;
+                else if (!heading && !labels && started)
                     pending ??= separator;
                 continue;
             }

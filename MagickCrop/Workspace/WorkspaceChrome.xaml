@@ -92,6 +92,62 @@
         </Setter>
     </Style>
 
+    <!-- Names the tools below it when the rail shows labels; the shell shows it only then. -->
+    <Style x:Key="WorkspaceRailHeading" TargetType="Separator">
+        <Setter Property="Margin" Value="7,9,4,3" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <TextBlock Text="{TemplateBinding local:WorkspaceRail.Heading}"
+                               FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Switches the rail between icons alone and a scrolling list of labelled tools. It sits under the
+         tools in a quieter colour, and its glyph stays in the tools' glyph column in both views. -->
+    <Style x:Key="WorkspaceRailToggle" TargetType="ToggleButton">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Foreground" Value="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Tile" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="3">
+                        <!-- Two glyphs rather than a Symbol setter, so IconSymbolTests checks both. -->
+                        <Grid>
+                            <ui:SymbolIcon x:Name="Expand" Symbol="PanelLeftExpand24" FontSize="18" Foreground="{TemplateBinding Foreground}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ui:SymbolIcon x:Name="Contract" Symbol="PanelLeftContract24" FontSize="18" Foreground="{TemplateBinding Foreground}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Expand" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Contract" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Tile" Property="Background" Value="{ui:ThemeResource ControlFillColorSecondaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Tile" Property="Background" Value="{ui:ThemeResource ControlFillColorTertiaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="WorkspaceRailItem" TargetType="MenuItem">
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="32" />
@@ -104,9 +160,20 @@
                 <ControlTemplate TargetType="MenuItem">
                     <Grid>
                         <Border x:Name="Tile" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="3">
+                            <!-- The glyph keeps a 30 DIP column, so it stays put when the label column opens. -->
                             <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <ContentPresenter x:Name="Glyph" ContentSource="Icon" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <ui:Button x:Name="PrimaryTool" Appearance="Transparent" Visibility="Collapsed" Padding="0"
+                                <TextBlock x:Name="Caption" Grid.Column="1" Margin="3,0,6,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                           Text="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="Shortcut" Grid.Column="2" Margin="0,0,7,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                           Text="{TemplateBinding InputGestureText}" FontSize="12"
+                                           Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                                <ui:Button x:Name="PrimaryTool" Grid.ColumnSpan="3" Appearance="Transparent" Visibility="Collapsed" Padding="0"
                                            Margin="0,0,10,0" MinWidth="0" MinHeight="0" Background="Transparent"
                                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                            AutomationProperties.Name="{TemplateBinding ToolTip}"
@@ -119,7 +186,7 @@
                                         </ControlTemplate>
                                     </ui:Button.Template>
                                 </ui:Button>
-                                <Path x:Name="FlyoutMark" Data="M 0,0 L 3,3 0,6" Stroke="{TemplateBinding Foreground}"
+                                <Path x:Name="FlyoutMark" Grid.ColumnSpan="3" Data="M 0,0 L 3,3 0,6" Stroke="{TemplateBinding Foreground}"
                                       HorizontalAlignment="Right" VerticalAlignment="Center"
                                       Margin="0,0,3,0" Visibility="Collapsed" />
                             </Grid>
@@ -156,13 +223,25 @@
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
                         </Trigger>
+                        <Trigger Property="local:WorkspaceRail.ShowsLabels" Value="True">
+                            <Setter TargetName="Caption" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Shortcut" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Glyph" Property="Opacity" Value="0.45" />
                             <Setter TargetName="FlyoutMark" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="Caption" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="Shortcut" Property="Opacity" Value="0.45" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <!-- A labelled tile spans the rail. -->
+            <Trigger Property="local:WorkspaceRail.ShowsLabels" Value="True">
+                <Setter Property="Width" Value="Auto" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

@@ -17,6 +17,7 @@ public sealed class AppSettingsTests
         {
             DefaultAspectRatioId = card.Id,
             ShowMiniMap = false,
+            ShowToolLabels = true,
             AllowHandlesOutsideImage = false,
             CustomAspectRatios = [card, card with { Text = "Duplicate" }, card with { Id = "bad", RatioValue = 0 }]
         };
@@ -24,6 +25,7 @@ public sealed class AppSettingsTests
 
         var reopened = new AppSettingsService(scratch.Root);
         Assert.IsFalse(reopened.ShowMiniMap);
+        Assert.IsTrue(reopened.ShowToolLabels);
         Assert.IsFalse(reopened.AllowHandlesOutsideImage);
         Assert.AreEqual(card.Id, reopened.DefaultAspectRatioId);
         Assert.AreEqual(card, reopened.CustomAspectRatios.Single());
@@ -37,6 +39,7 @@ public sealed class AppSettingsTests
         File.WriteAllText(scratch.File("settings.json"), "{ \"ShowMiniMap\": false }");
         var earlier = new AppSettingsService(scratch.Root);
         Assert.IsFalse(earlier.ShowMiniMap);
+        Assert.IsFalse(earlier.ShowToolLabels, "Older profiles keep the icon rail.");
         Assert.IsTrue(earlier.CropAfterPerspective, "Older profiles should also crop to the corrected page.");
         Assert.AreEqual(ImageMagick.MagickFormat.Png, earlier.Export.MagickFormat);
         Assert.AreEqual(90, earlier.Export.Quality);

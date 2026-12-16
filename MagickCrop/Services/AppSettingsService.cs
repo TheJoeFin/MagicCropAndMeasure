@@ -19,6 +19,9 @@ public class AppSettingsService
     /// <summary>Whether the canvas mini map overlay is shown.</summary>
     public bool ShowMiniMap { get; set; } = true;
 
+    /// <summary>Whether the workspace tool rail is a scrolling list of labelled tools instead of icons alone.</summary>
+    public bool ShowToolLabels { get; set; }
+
     /// <summary>The stable ID of the aspect ratio selected automatically, or <see langword="null"/> to ask each time.</summary>
     public string? DefaultAspectRatioId { get; set; }
 
@@ -72,6 +75,7 @@ public class AppSettingsService
 
             AllowHandlesOutsideImage = saved.AllowHandlesOutsideImage;
             ShowMiniMap = saved.ShowMiniMap;
+            ShowToolLabels = saved.ShowToolLabels;
             DefaultAspectRatioId = string.IsNullOrWhiteSpace(saved.DefaultAspectRatioId)
                 ? null
                 : saved.DefaultAspectRatioId;
@@ -102,6 +106,7 @@ public class AppSettingsService
             {
                 AllowHandlesOutsideImage = AllowHandlesOutsideImage,
                 ShowMiniMap = ShowMiniMap,
+                ShowToolLabels = ShowToolLabels,
                 DefaultAspectRatioId = DefaultAspectRatioId,
                 CustomAspectRatios = CustomAspectRatios,
                 RecentAspectRatioIds = RecentAspectRatioIds,
@@ -121,6 +126,7 @@ public class AppSettingsService
     {
         public bool AllowHandlesOutsideImage { get; set; } = true;
         public bool ShowMiniMap { get; set; } = true;
+        public bool ShowToolLabels { get; set; }
         public string? DefaultAspectRatioId { get; set; }
         public List<AspectRatioItem>? CustomAspectRatios { get; set; }
         // Older settings files lack these; the defaults apply to them.

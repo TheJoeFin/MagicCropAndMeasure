@@ -12,7 +12,7 @@
     <ui:FluentWindow.Resources>
         <ResourceDictionary Source="WorkspaceChrome.xaml" />
     </ui:FluentWindow.Resources>
-    <Grid x:Name="ShellRoot">
+    <Grid x:Name="ShellRoot" SizeChanged="ShellRoot_SizeChanged">
         <DockPanel>
             <ui:TitleBar Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" DockPanel.Dock="Top" Height="32">
                 <ui:TitleBar.Icon>
@@ -112,6 +112,8 @@
                             <MenuItem Header="Measurements" Icon="{ui:SymbolIcon Ruler24}" Command="{Binding Run}" CommandParameter="Measurements" />
                             <MenuItem Header="Navigator" Icon="{ui:SymbolIcon PictureInPicture24}" Command="{Binding Run}" CommandParameter="Navigator" />
                             <MenuItem Header="Histogram" Icon="{ui:SymbolIcon DataHistogram24}" Command="{Binding Run}" CommandParameter="Histogram" />
+                            <MenuItem x:Name="ShowToolLabelsItem" Header="Show tool _labels" IsCheckable="True"
+                                      Command="{Binding Run}" CommandParameter="ToggleToolLabels" />
                             <Separator />
                             <MenuItem Header="Save pane layout" Icon="{ui:SymbolIcon Save24}" Command="{Binding Run}" CommandParameter="SaveLayout" />
                             <MenuItem Header="Reset workspace" Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding Run}" CommandParameter="ResetLayout" />
@@ -156,85 +158,97 @@
             </Border>
             <!-- The rail is docked before notices and progress, so its height changes only with the window. -->
             <Border x:Name="ToolRailHost" DockPanel.Dock="Left" Width="37" Padding="2,3" BorderThickness="0,0,1,0"
-                    BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}" SizeChanged="ToolRailHost_SizeChanged">
-                <Menu x:Name="ToolRail" AutomationProperties.Name="Canvas tools" Style="{StaticResource WorkspaceMenuStrip}"
-                      IsMainMenu="False" VerticalAlignment="Top">
-                    <Menu.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
-                    </Menu.ItemsPanel>
-                    <MenuItem Header="Pan" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
-                              Command="{Binding Run}" CommandParameter="Pan" InputGestureText="H" ToolTip="Pan (H)"
-                              AutomationProperties.Name="Pan (H)">
-                        <MenuItem.Icon><ui:SymbolIcon Symbol="HandRight24" FontSize="18" /></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem AutomationProperties.AutomationId="TransformToolsRail" Header="Transform tools" Style="{StaticResource WorkspaceRailItem}">
-                        <MenuItem.Icon><ui:SymbolIcon Symbol="Crop24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" ToolTip="Crop (C)" />
-                        <MenuItem AutomationProperties.AutomationId="ResizeRailChoice" Header="Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
-                        <MenuItem AutomationProperties.AutomationId="EdgeExtensionRailChoice" Header="Edge extension" Icon="{ui:SymbolIcon ArrowExpand24}" Command="{Binding Run}" CommandParameter="EdgeExtension" />
-                        <MenuItem AutomationProperties.AutomationId="PerspectiveRailChoice" Header="Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
-                        <MenuItem AutomationProperties.AutomationId="PreciseRotateRailChoice" Header="Precise rotation" Icon="{ui:SymbolIcon ArrowRotateClockwise24}" Command="{Binding Run}" CommandParameter="PreciseRotate" />
-                        <Separator />
-                        <MenuItem Header="Tri-fold" Icon="{ui:SymbolIcon ColumnTriple24}" Command="{Binding Run}" CommandParameter="TriFold" />
-                        <MenuItem Header="Un-warp" Command="{Binding Run}" CommandParameter="UnWarp">
-                            <MenuItem.Icon><c:AppIcon Kind="UnWarp" /></MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Edge correction" Command="{Binding Run}" CommandParameter="EdgeCorrection">
-                            <MenuItem.Icon><c:AppIcon Kind="EdgeCorrection" /></MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Grid straighten" Icon="{ui:SymbolIcon Table24}" Command="{Binding Run}" CommandParameter="GridStraighten" />
-                    </MenuItem>
-                    <MenuItem AutomationProperties.AutomationId="PickersRail" Header="Pickers and regions" Style="{StaticResource WorkspaceRailItem}">
-                        <MenuItem.Icon><ui:SymbolIcon Symbol="Eyedropper24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Local area" Icon="{ui:SymbolIcon SelectObject24}" Command="{Binding Run}" CommandParameter="LocalArea" />
-                        <MenuItem Header="White point" Icon="{ui:SymbolIcon Eyedropper24}" Command="{Binding Run}" CommandParameter="WhitePicker" />
-                        <MenuItem Header="Black point" Icon="{ui:SymbolIcon Symbol=Eyedropper24, Filled=True}" Command="{Binding Run}" CommandParameter="BlackPicker" />
-                        <MenuItem Header="Object erase" Icon="{ui:SymbolIcon EraserMedium24}" Command="{Binding Run}" CommandParameter="ObjectErase" />
-                    </MenuItem>
-                    <Separator Style="{StaticResource WorkspaceRailSeparator}" />
-                    <MenuItem Header="Distance" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
-                              Command="{Binding Run}" CommandParameter="Distance" InputGestureText="D" ToolTip="Distance (D)"
-                              AutomationProperties.Name="Distance (D)">
-                        <MenuItem.Icon><ui:SymbolIcon Symbol="Ruler24" FontSize="18" /></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem AutomationProperties.AutomationId="ShapesRail" Header="Shapes and guides" Style="{StaticResource WorkspaceRailItem}">
-                        <MenuItem.Icon><c:AppIcon Kind="Angle" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem AutomationProperties.AutomationId="AngleRailChoice" Header="Angle" Command="{Binding Run}" CommandParameter="Angle" InputGestureText="A" ToolTip="Angle (A)">
-                            <MenuItem.Icon><c:AppIcon Kind="Angle" /></MenuItem.Icon>
-                        </MenuItem>
-                        <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon RectangleLandscape24}" Command="{Binding Run}" CommandParameter="Rectangle" InputGestureText="R" ToolTip="Rectangle (R)" />
-                        <MenuItem AutomationProperties.AutomationId="CircleRailChoice" Header="Circle" Icon="{ui:SymbolIcon Circle24}" Command="{Binding Run}" CommandParameter="Circle" />
-                        <MenuItem AutomationProperties.AutomationId="PolygonRailChoice" Header="Polygon" Icon="{ui:SymbolIcon SelectObjectSkew24}" Command="{Binding Run}" CommandParameter="Polygon" />
-                        <Separator />
-                        <MenuItem AutomationProperties.AutomationId="HorizontalGuideRailChoice" Header="Horizontal guide" Icon="{ui:SymbolIcon SplitHorizontal24}" Command="{Binding Run}" CommandParameter="HorizontalGuide" />
-                        <MenuItem AutomationProperties.AutomationId="VerticalGuideRailChoice" Header="Vertical guide" Icon="{ui:SymbolIcon SplitVertical24}" Command="{Binding Run}" CommandParameter="VerticalGuide" />
-                        <MenuItem AutomationProperties.AutomationId="FreehandRailChoice" Header="Freehand length" Icon="{ui:SymbolIcon Signature24}" Command="{Binding Run}" CommandParameter="MeasureInk" />
-                    </MenuItem>
-                    <MenuItem AutomationProperties.AutomationId="ConstructionToolsRail" Header="Construction tools" Style="{StaticResource WorkspaceRailItem}">
-                        <MenuItem.Icon><ui:SymbolIcon Symbol="DataLine24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Draw edge" Icon="{ui:SymbolIcon LineDashes24}" Command="{Binding Run}" CommandParameter="ConstructionEdge" />
-                        <MenuItem Header="Add point" Icon="{ui:SymbolIcon AddCircle24}" Command="{Binding Run}" CommandParameter="ConstructionPoint" />
-                        <MenuItem AutomationProperties.AutomationId="ConnectPointsRailChoice" Header="Connect points" Icon="{ui:SymbolIcon DataLine24}" Command="{Binding Run}" CommandParameter="ConstructionLine" />
-                        <MenuItem Header="Find boundary point" Icon="{ui:SymbolIcon PointScan24}" Command="{Binding Run}" CommandParameter="ConstructionBoundary" />
-                        <MenuItem Header="Select faces" Icon="{ui:SymbolIcon ShapeUnion24}" Command="{Binding Run}" CommandParameter="ConstructionFace" />
-                    </MenuItem>
-                    <Separator Style="{StaticResource WorkspaceRailSeparator}" />
-                    <MenuItem AutomationProperties.AutomationId="MarkupToolsRail" Header="Markup tools" Style="{StaticResource WorkspaceRailItem}">
-                        <MenuItem.Icon><ui:SymbolIcon Symbol="Edit24" FontSize="18" /></MenuItem.Icon>
-                        <MenuItem Header="Select" Icon="{ui:SymbolIcon Cursor24}" Command="{Binding Run}" CommandParameter="MarkupSelect" InputGestureText="V" ToolTip="Select markup (V)" />
-                        <MenuItem Header="Pen" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MarkupPen" InputGestureText="P" ToolTip="Markup pen (P); hold the pen barrel button to select ink" />
-                        <MenuItem AutomationProperties.AutomationId="HighlighterRailChoice" Header="Highlighter" Icon="{ui:SymbolIcon Highlight24}" Command="{Binding Run}" CommandParameter="MarkupHighlighter" />
-                        <MenuItem AutomationProperties.AutomationId="EraserRailChoice" Header="Eraser" Icon="{ui:SymbolIcon Eraser24}" Command="{Binding Run}" CommandParameter="MarkupEraser" />
-                        <MenuItem Header="Pick image color" Icon="{ui:SymbolIcon Color24}" Command="{Binding Run}" CommandParameter="MarkupEyedropper" />
-                        <MenuItem Header="Move board content" Icon="{ui:SymbolIcon ArrowMove24}" Command="{Binding Run}" CommandParameter="WhiteboardMove" />
-                        <Separator />
-                        <MenuItem Header="Line" Icon="{ui:SymbolIcon Line24}" Command="{Binding Run}" CommandParameter="MarkupLine" />
-                        <MenuItem AutomationProperties.AutomationId="MarkupArrowRailChoice" Header="Arrow" Icon="{ui:SymbolIcon ArrowRight24}" Command="{Binding Run}" CommandParameter="MarkupArrow" />
-                        <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon Square24}" Command="{Binding Run}" CommandParameter="MarkupRectangle" />
-                        <MenuItem Header="Ellipse" Icon="{ui:SymbolIcon Oval24}" Command="{Binding Run}" CommandParameter="MarkupEllipse" />
-                        <MenuItem Header="Text" Icon="{ui:SymbolIcon TextT24}" Command="{Binding Run}" CommandParameter="MarkupText" InputGestureText="T" ToolTip="Markup text (T)" />
-                    </MenuItem>
-                </Menu>
+                    BorderBrush="{ui:ThemeResource ControlStrokeColorDefaultBrush}">
+                <DockPanel>
+                    <!-- Outside the rail menu, so it works with no document open and the rail never checks it. -->
+                    <ToggleButton x:Name="ToolLabelsToggle" DockPanel.Dock="Bottom" Style="{StaticResource WorkspaceRailToggle}"
+                                  AutomationProperties.AutomationId="ToolLabelsToggle" AutomationProperties.Name="Show tool labels"
+                                  ToolTip="Show tool labels" ToolTipService.ShowOnDisabled="True"
+                                  Command="{Binding Run}" CommandParameter="ToggleToolLabels" />
+                    <ScrollViewer x:Name="ToolRailScroller" Focusable="False" HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Disabled" SizeChanged="ToolRailScroller_SizeChanged"
+                                  ManipulationBoundaryFeedback="ToolRailScroller_ManipulationBoundaryFeedback">
+                        <Menu x:Name="ToolRail" AutomationProperties.Name="Canvas tools" Style="{StaticResource WorkspaceMenuStrip}"
+                              IsMainMenu="False" VerticalAlignment="Top">
+                            <Menu.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+                            </Menu.ItemsPanel>
+                            <MenuItem Header="Pan" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
+                                      Command="{Binding Run}" CommandParameter="Pan" InputGestureText="H" ToolTip="Pan (H)"
+                                      AutomationProperties.Name="Pan (H)">
+                                <MenuItem.Icon><ui:SymbolIcon Symbol="HandRight24" FontSize="18" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem AutomationProperties.AutomationId="TransformToolsRail" Header="Transform tools" Style="{StaticResource WorkspaceRailItem}">
+                                <MenuItem.Icon><ui:SymbolIcon Symbol="Crop24" FontSize="18" /></MenuItem.Icon>
+                                <MenuItem Header="Crop" Icon="{ui:SymbolIcon Crop24}" Command="{Binding Run}" CommandParameter="Crop" InputGestureText="C" ToolTip="Crop (C)" />
+                                <MenuItem AutomationProperties.AutomationId="ResizeRailChoice" Header="Resize" Icon="{ui:SymbolIcon Resize24}" Command="{Binding Run}" CommandParameter="Resize" />
+                                <MenuItem AutomationProperties.AutomationId="EdgeExtensionRailChoice" Header="Edge extension" Icon="{ui:SymbolIcon ArrowExpand24}" Command="{Binding Run}" CommandParameter="EdgeExtension" />
+                                <MenuItem AutomationProperties.AutomationId="PerspectiveRailChoice" Header="Perspective" Icon="{ui:SymbolIcon SelectObjectSkewEdit24}" Command="{Binding Run}" CommandParameter="Perspective" />
+                                <MenuItem AutomationProperties.AutomationId="PreciseRotateRailChoice" Header="Precise rotation" Icon="{ui:SymbolIcon ArrowRotateClockwise24}" Command="{Binding Run}" CommandParameter="PreciseRotate" />
+                                <Separator />
+                                <MenuItem Header="Tri-fold" Icon="{ui:SymbolIcon ColumnTriple24}" Command="{Binding Run}" CommandParameter="TriFold" />
+                                <MenuItem Header="Un-warp" Command="{Binding Run}" CommandParameter="UnWarp">
+                                    <MenuItem.Icon><c:AppIcon Kind="UnWarp" /></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Edge correction" Command="{Binding Run}" CommandParameter="EdgeCorrection">
+                                    <MenuItem.Icon><c:AppIcon Kind="EdgeCorrection" /></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Grid straighten" Icon="{ui:SymbolIcon Table24}" Command="{Binding Run}" CommandParameter="GridStraighten" />
+                            </MenuItem>
+                            <MenuItem AutomationProperties.AutomationId="PickersRail" Header="Pickers and regions" Style="{StaticResource WorkspaceRailItem}">
+                                <MenuItem.Icon><ui:SymbolIcon Symbol="Eyedropper24" FontSize="18" /></MenuItem.Icon>
+                                <MenuItem Header="Local area" Icon="{ui:SymbolIcon SelectObject24}" Command="{Binding Run}" CommandParameter="LocalArea" />
+                                <MenuItem Header="White point" Icon="{ui:SymbolIcon Eyedropper24}" Command="{Binding Run}" CommandParameter="WhitePicker" />
+                                <MenuItem Header="Black point" Icon="{ui:SymbolIcon Symbol=Eyedropper24, Filled=True}" Command="{Binding Run}" CommandParameter="BlackPicker" />
+                                <MenuItem Header="Object erase" Icon="{ui:SymbolIcon EraserMedium24}" Command="{Binding Run}" CommandParameter="ObjectErase" />
+                            </MenuItem>
+                            <Separator Style="{StaticResource WorkspaceRailSeparator}" />
+                            <Separator Style="{StaticResource WorkspaceRailHeading}" local:WorkspaceRail.Heading="Measure" />
+                            <MenuItem Header="Distance" Style="{StaticResource WorkspaceRailItem}" IsCheckable="True"
+                                      Command="{Binding Run}" CommandParameter="Distance" InputGestureText="D" ToolTip="Distance (D)"
+                                      AutomationProperties.Name="Distance (D)">
+                                <MenuItem.Icon><ui:SymbolIcon Symbol="Ruler24" FontSize="18" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem AutomationProperties.AutomationId="ShapesRail" Header="Shapes and guides" Style="{StaticResource WorkspaceRailItem}">
+                                <MenuItem.Icon><c:AppIcon Kind="Angle" FontSize="18" /></MenuItem.Icon>
+                                <MenuItem AutomationProperties.AutomationId="AngleRailChoice" Header="Angle" Command="{Binding Run}" CommandParameter="Angle" InputGestureText="A" ToolTip="Angle (A)">
+                                    <MenuItem.Icon><c:AppIcon Kind="Angle" /></MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon RectangleLandscape24}" Command="{Binding Run}" CommandParameter="Rectangle" InputGestureText="R" ToolTip="Rectangle (R)" />
+                                <MenuItem AutomationProperties.AutomationId="CircleRailChoice" Header="Circle" Icon="{ui:SymbolIcon Circle24}" Command="{Binding Run}" CommandParameter="Circle" />
+                                <MenuItem AutomationProperties.AutomationId="PolygonRailChoice" Header="Polygon" Icon="{ui:SymbolIcon SelectObjectSkew24}" Command="{Binding Run}" CommandParameter="Polygon" />
+                                <Separator />
+                                <MenuItem AutomationProperties.AutomationId="HorizontalGuideRailChoice" Header="Horizontal guide" Icon="{ui:SymbolIcon SplitHorizontal24}" Command="{Binding Run}" CommandParameter="HorizontalGuide" />
+                                <MenuItem AutomationProperties.AutomationId="VerticalGuideRailChoice" Header="Vertical guide" Icon="{ui:SymbolIcon SplitVertical24}" Command="{Binding Run}" CommandParameter="VerticalGuide" />
+                                <MenuItem AutomationProperties.AutomationId="FreehandRailChoice" Header="Freehand length" Icon="{ui:SymbolIcon Signature24}" Command="{Binding Run}" CommandParameter="MeasureInk" />
+                            </MenuItem>
+                            <MenuItem AutomationProperties.AutomationId="ConstructionToolsRail" Header="Construction tools" Style="{StaticResource WorkspaceRailItem}">
+                                <MenuItem.Icon><ui:SymbolIcon Symbol="DataLine24" FontSize="18" /></MenuItem.Icon>
+                                <MenuItem Header="Draw edge" Icon="{ui:SymbolIcon LineDashes24}" Command="{Binding Run}" CommandParameter="ConstructionEdge" />
+                                <MenuItem Header="Add point" Icon="{ui:SymbolIcon AddCircle24}" Command="{Binding Run}" CommandParameter="ConstructionPoint" />
+                                <MenuItem AutomationProperties.AutomationId="ConnectPointsRailChoice" Header="Connect points" Icon="{ui:SymbolIcon DataLine24}" Command="{Binding Run}" CommandParameter="ConstructionLine" />
+                                <MenuItem Header="Find boundary point" Icon="{ui:SymbolIcon PointScan24}" Command="{Binding Run}" CommandParameter="ConstructionBoundary" />
+                                <MenuItem Header="Select faces" Icon="{ui:SymbolIcon ShapeUnion24}" Command="{Binding Run}" CommandParameter="ConstructionFace" />
+                            </MenuItem>
+                            <Separator Style="{StaticResource WorkspaceRailSeparator}" />
+                            <MenuItem AutomationProperties.AutomationId="MarkupToolsRail" Header="Markup tools" Style="{StaticResource WorkspaceRailItem}">
+                                <MenuItem.Icon><ui:SymbolIcon Symbol="Edit24" FontSize="18" /></MenuItem.Icon>
+                                <MenuItem Header="Select" Icon="{ui:SymbolIcon Cursor24}" Command="{Binding Run}" CommandParameter="MarkupSelect" InputGestureText="V" ToolTip="Select markup (V)" />
+                                <MenuItem Header="Pen" Icon="{ui:SymbolIcon Pen24}" Command="{Binding Run}" CommandParameter="MarkupPen" InputGestureText="P" ToolTip="Markup pen (P); hold the pen barrel button to select ink" />
+                                <MenuItem AutomationProperties.AutomationId="HighlighterRailChoice" Header="Highlighter" Icon="{ui:SymbolIcon Highlight24}" Command="{Binding Run}" CommandParameter="MarkupHighlighter" />
+                                <MenuItem AutomationProperties.AutomationId="EraserRailChoice" Header="Eraser" Icon="{ui:SymbolIcon Eraser24}" Command="{Binding Run}" CommandParameter="MarkupEraser" />
+                                <MenuItem Header="Pick image color" Icon="{ui:SymbolIcon Color24}" Command="{Binding Run}" CommandParameter="MarkupEyedropper" />
+                                <MenuItem Header="Move board content" Icon="{ui:SymbolIcon ArrowMove24}" Command="{Binding Run}" CommandParameter="WhiteboardMove" />
+                                <Separator />
+                                <MenuItem Header="Line" Icon="{ui:SymbolIcon Line24}" Command="{Binding Run}" CommandParameter="MarkupLine" />
+                                <MenuItem AutomationProperties.AutomationId="MarkupArrowRailChoice" Header="Arrow" Icon="{ui:SymbolIcon ArrowRight24}" Command="{Binding Run}" CommandParameter="MarkupArrow" />
+                                <MenuItem Header="Rectangle" Icon="{ui:SymbolIcon Square24}" Command="{Binding Run}" CommandParameter="MarkupRectangle" />
+                                <MenuItem Header="Ellipse" Icon="{ui:SymbolIcon Oval24}" Command="{Binding Run}" CommandParameter="MarkupEllipse" />
+                                <MenuItem Header="Text" Icon="{ui:SymbolIcon TextT24}" Command="{Binding Run}" CommandParameter="MarkupText" InputGestureText="T" ToolTip="Markup text (T)" />
+                            </MenuItem>
+                        </Menu>
+                    </ScrollViewer>
+                </DockPanel>
             </Border>
             <local:WorkspaceInfoBar x:Name="WorkspaceNotice" DockPanel.Dock="Top" IsClosable="True" IsOpen="False"
                                     Style="{StaticResource {x:Type ui:InfoBar}}"

@@ -15,5 +15,5 @@ public enum WorkspaceAction
     MarkupEllipse, MarkupText, MarkupStyle, MarkupSelectAll, MarkupDelete, HideMarkup, ClearMarkup,
     CleanWhiteboard, FillHollowStrokes, ConvertToInk, WhiteboardMove,
     Fit, ActualSize, Measurements, Navigator, SaveLayout, ResetLayout,
-    ResetView, ToggleAllowOutside, ApplyTool, EdgeExtension
+    ResetView, ToggleAllowOutside, ApplyTool, EdgeExtension, ToggleToolLabels
 }
