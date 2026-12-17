@@ -96,9 +96,10 @@ public partial class EditorSurface : UserControl, IMainWindowView
     private Polygon? lines;
     private readonly int ImageWidthConst = 700;
 
-    // Quadrilateral detection parameters
-    private const double QuadDetectionMinArea = 0.02;
-    private const int QuadDetectionMaxResults = 5;
+    // Quadrilateral detection parameters. Generous on purpose: picking from a longer list beats
+    // placing four corners by hand, and the detector only lists shapes with edges under their sides.
+    private const double QuadDetectionMinArea = 0.01;
+    private const int QuadDetectionMaxResults = 10;
 
     private DraggingMode draggingMode = DraggingMode.None;
 
