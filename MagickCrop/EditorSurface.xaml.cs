@@ -3401,11 +3401,14 @@ public partial class EditorSurface : UserControl, IMainWindowView
 
     private void PositionCroppingRectangle(QuadrilateralDetector.DetectedQuadrilateral quad)
     {
-        // Compute the axis-aligned bounding box of the quadrilateral
-        double minX = Math.Min(Math.Min(quad.TopLeft.X, quad.TopRight.X), Math.Min(quad.BottomLeft.X, quad.BottomRight.X));
-        double minY = Math.Min(Math.Min(quad.TopLeft.Y, quad.TopRight.Y), Math.Min(quad.BottomLeft.Y, quad.BottomRight.Y));
-        double maxX = Math.Max(Math.Max(quad.TopLeft.X, quad.TopRight.X), Math.Max(quad.BottomLeft.X, quad.BottomRight.X));
-        double maxY = Math.Max(Math.Max(quad.TopLeft.Y, quad.TopRight.Y), Math.Max(quad.BottomLeft.Y, quad.BottomRight.Y));
+        // Compute the axis-aligned bounding box of the quadrilateral. A page cut off by the photo's
+        // edge is detected with that corner outside the image, and a crop cannot reach past it.
+        double right = MainImage.ActualWidth > 0 ? MainImage.ActualWidth : double.MaxValue;
+        double bottom = MainImage.ActualHeight > 0 ? MainImage.ActualHeight : double.MaxValue;
+        double minX = Math.Max(0, Math.Min(Math.Min(quad.TopLeft.X, quad.TopRight.X), Math.Min(quad.BottomLeft.X, quad.BottomRight.X)));
+        double minY = Math.Max(0, Math.Min(Math.Min(quad.TopLeft.Y, quad.TopRight.Y), Math.Min(quad.BottomLeft.Y, quad.BottomRight.Y)));
+        double maxX = Math.Min(right, Math.Max(Math.Max(quad.TopLeft.X, quad.TopRight.X), Math.Max(quad.BottomLeft.X, quad.BottomRight.X)));
+        double maxY = Math.Min(bottom, Math.Max(Math.Max(quad.TopLeft.Y, quad.TopRight.Y), Math.Max(quad.BottomLeft.Y, quad.BottomRight.Y)));
 
         double width = maxX - minX;
         double height = maxY - minY;
