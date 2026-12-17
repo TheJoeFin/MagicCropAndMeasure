@@ -23,7 +23,11 @@
             FontWeight="SemiBold"
             Text="Select a quadrilateral:" />
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <!--  Capped so a long candidate list scrolls instead of pushing the panel's buttons away.  -->
+        <ScrollViewer
+            Grid.Row="1"
+            MaxHeight="420"
+            VerticalScrollBarVisibility="Auto">
             <ItemsControl x:Name="QuadrilateralList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -36,9 +40,10 @@
                             ToolTip="Click to use this quadrilateral">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
+                                    <!--  The wider right padding is where the overlaid scroll bar sits.  -->
                                     <Border
                                         Margin="0,4"
-                                        Padding="12,8"
+                                        Padding="12,8,16,8"
                                         Background="{DynamicResource CardBackground}"
                                         BorderBrush="{DynamicResource CardBorderBrush}"
                                         BorderThickness="1"
@@ -60,7 +65,7 @@
                                 <Canvas
                                     Width="60"
                                     Height="60"
-                                    Margin="0,0,12,0"
+                                    Margin="0,0,8,0"
                                     Background="Transparent">
                                     <Polygon
                                         Points="{Binding PreviewPoints}"
