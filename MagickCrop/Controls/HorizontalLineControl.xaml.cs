@@ -108,7 +108,9 @@ public partial class HorizontalLineControl : UserControl
 
         if (EditorDialogs.GetHost(this) is not { } host)
             return;
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
         thicknessDialog.DialogHost = host;
+#pragma warning restore CS0618
         // Show dialog
         ContentDialogResult result = await thicknessDialog.ShowAsync();
         if (result == ContentDialogResult.Primary && thicknessSlider.Value.HasValue)

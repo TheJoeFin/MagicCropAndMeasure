@@ -9,7 +9,6 @@ namespace MagickCrop;
 
 public partial class SaveWindow : FluentWindow
 {
-    private IntPtr hBitmap;
     private string tempPath;
 
     BitmapImage? SavedSource { get; set; }
@@ -55,7 +54,7 @@ public partial class SaveWindow : FluentWindow
         {
             // DoDragDrop with file thumbnail as drag image
             System.Runtime.InteropServices.ComTypes.IDataObject dataObject = DragDataObject.FromFile(tempPath);
-            dataObject.SetDragImage(hBitmap, (int)SavedSource.Width, (int)SavedSource.Height);
+            dataObject.SetDragImage(IntPtr.Zero,(int)SavedSource.Width, (int)SavedSource.Height);
             DragDrop.DoDragDrop(this, dataObject, DragDropEffects.Copy);
         }
         catch

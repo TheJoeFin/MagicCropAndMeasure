@@ -186,7 +186,9 @@ internal static class WhiteboardConversionDialog
             PrimaryButtonText = "Add reviewed ink",
             CloseButtonText = "Cancel",
             IsPrimaryButtonEnabled = false,
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
             DialogHost = host
+#pragma warning restore CS0618
         };
         review.AnalysisStateChanged += (_, isAnalyzing) =>
             dialog.IsPrimaryButtonEnabled = !isAnalyzing;

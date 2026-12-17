@@ -29,7 +29,9 @@ public static class ColorPickerDialog
             Content = picker,
             PrimaryButtonText = "Apply",
             CloseButtonText = "Cancel",
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
             DialogHost = presenter
+#pragma warning restore CS0618
         };
 
         ContentDialogResult result = await dialog.ShowAsync();

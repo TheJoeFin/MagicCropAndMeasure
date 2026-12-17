@@ -1826,7 +1826,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
         string? originalPath = ViewModel.OriginalFilePath;
         if (documentSession is not null)
         {
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
             var reset = new ContentDialog(GetActionDialogHost(source))
+#pragma warning restore CS0618
             {
                 Title = "Reset to Original",
                 Content = File.Exists(originalPath)
@@ -2349,7 +2351,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
             PrimaryButtonText = "Use this ratio",
             CloseButtonText = "Cancel",
             IsPrimaryButtonEnabled = picker.SelectedRatio is not null,
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
             DialogHost = GetActionDialogHost(source),
+#pragma warning restore CS0618
         };
 
         picker.SelectedRatioChanged += (_, _) =>
@@ -5403,7 +5407,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
             PrimaryButtonText = "Apply",
             CloseButtonText = "Cancel",
             // Show the dialog and handle the result
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
             DialogHost = Presenter
+#pragma warning restore CS0618
         };
         dialog.Closing += (s, args) =>
         {
@@ -5677,7 +5683,9 @@ public partial class EditorSurface : UserControl, IMainWindowView
             Content = content,
             PrimaryButtonText = "Apply",
             CloseButtonText = "Cancel",
+#pragma warning disable CS0618 // Editors host dialogs in a ContentPresenter; ContentDialogHost allows only one per window.
             DialogHost = GetActionDialogHost(sender),
+#pragma warning restore CS0618
         };
 
         dialog.Closing += (s, args) =>

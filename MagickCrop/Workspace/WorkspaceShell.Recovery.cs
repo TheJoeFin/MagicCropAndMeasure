@@ -26,7 +26,9 @@ public partial class WorkspaceShell
                 Margin = new(0, 0, 0, 12)
             });
             content.Children.Add(discard);
+#pragma warning disable CS0618 // The shell hosts dialogs in a ContentPresenter; see ShellDialogHost.
             var dialog = new ContentDialog(ShellDialogHost)
+#pragma warning restore CS0618
             {
                 Title = entries.Count == 1 ? "Restore 1 unsaved document?" : $"Restore {entries.Count} unsaved documents?",
                 Content = content,
@@ -43,7 +45,9 @@ public partial class WorkspaceShell
             var result = await dialog.ShowAsync();
             if (discardRequested)
             {
+#pragma warning disable CS0618 // The shell hosts dialogs in a ContentPresenter; see ShellDialogHost.
                 var confirm = new ContentDialog(ShellDialogHost)
+#pragma warning restore CS0618
                 {
                     Title = "Discard recovered documents?",
                     Content = "This deletes only the recovery copies. Your original files will not change.",

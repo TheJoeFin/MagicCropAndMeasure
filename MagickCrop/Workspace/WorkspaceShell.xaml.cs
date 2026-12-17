@@ -401,7 +401,9 @@ public partial class WorkspaceShell : FluentWindow
 
     private async Task<WorkspaceCloseChoice> AskToCloseAsync(WorkspaceTab tab)
     {
+#pragma warning disable CS0618 // The shell hosts dialogs in a ContentPresenter; see ShellDialogHost.
         var dialog = new Wpf.Ui.Controls.ContentDialog(ShellDialogHost)
+#pragma warning restore CS0618
         {
             Title = "Save changes?",
             Content = $"Save changes to {tab.Session.DisplayName} before closing?",
