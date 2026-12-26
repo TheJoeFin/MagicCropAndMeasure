@@ -219,6 +219,8 @@
                         <Trigger Property="Tag" Value="Active">
                             <Setter TargetName="Tile" Property="Background" Value="{ui:ThemeResource ControlFillColorSecondaryBrush}" />
                             <Setter TargetName="Tile" Property="BorderBrush" Value="{ui:ThemeResource SystemAccentColorPrimaryBrush}" />
+                            <!-- The tool is already selected, so a click anywhere on the tile opens its choices. -->
+                            <Setter TargetName="PrimaryTool" Property="IsHitTestVisible" Value="False" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />

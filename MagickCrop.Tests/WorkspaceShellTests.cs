@@ -135,8 +135,8 @@ public sealed class WorkspaceShellTests
         {
             string scratch = Directory.CreateTempSubdirectory("MagickCrop-CompactChrome-").FullName;
             string fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1");
-            // Own settings, so a tool-label preference saved on this machine cannot widen the rail.
-            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), new AppSettingsService(scratch));
+            // Own settings with tool labels off: this covers the icon rail.
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), new AppSettingsService(scratch) { ShowToolLabels = false });
             var root = WpfTestDispatcher.DetachShellRoot(shell);
             root.Width = shell.MinWidth;
             root.Height = shell.MinHeight;
@@ -190,6 +190,7 @@ public sealed class WorkspaceShellTests
                 var primary = (Wpf.Ui.Controls.Button)shapes.Template.FindName("PrimaryTool", shapes);
                 Assert.AreSame(shell.Run, primary.Command);
                 Assert.AreEqual("Angle", primary.CommandParameter);
+                Assert.IsFalse(primary.IsHitTestVisible, "A click on the selected tool should open its choices.");
                 // A tool's flyout choice and its one-click tile share a glyph that no other tool uses.
                 var toolIcons = Leaves(shell.ToolRail.Items.OfType<MenuItem>())
                     .GroupBy(item => item.CommandParameter)
@@ -222,6 +223,9 @@ public sealed class WorkspaceShellTests
                 Assert.IsTrue(pan.IsChecked);
                 Assert.IsNull(shapes.Tag);
                 Assert.AreEqual("Angle", WorkspaceRail.GetPrimaryAction(shapes));
+                await LayoutAsync();
+                Assert.IsTrue(((UIElement)shapes.Template.FindName("PrimaryTool", shapes)).IsHitTestVisible,
+                    "A click on an unselected tool should select it.");
                 Assert.IsTrue(await shell.CloseTabsAsync(shell.DockHost.Tabs.ToArray()));
                 await LayoutAsync();
                 Assert.IsTrue(shell.Welcome.IsVisible);
@@ -278,7 +282,7 @@ public sealed class WorkspaceShellTests
         {
             string scratch = Directory.CreateTempSubdirectory("MagickCrop-RailRoom-").FullName;
             string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "V1", "calibration-v1.mcm");
-            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), new AppSettingsService(scratch));
+            var shell = new WorkspaceShell(new WorkspaceStorage(scratch), new AppSettingsService(scratch) { ShowToolLabels = false });
             var root = WpfTestDispatcher.DetachShellRoot(shell);
             const double titleBar = 32; // The detached root has no title bar, so heights below are window heights.
             const double tall = 1540; // Room for every tile above the labels toggle.
@@ -390,10 +394,13 @@ public sealed class WorkspaceShellTests
             {
                 source.RootVisual = root;
                 await LayoutAsync();
-                double compactWidth = shell.ToolRailHost.ActualWidth;
-                Assert.IsFalse(settings.ShowToolLabels);
-                Assert.IsFalse(shell.ToolLabelsToggle.IsChecked == true);
+                Assert.IsTrue(settings.ShowToolLabels, "A new profile starts with named tools.");
+                Assert.IsTrue(shell.ToolLabelsToggle.IsChecked == true && shell.ShowToolLabelsItem.IsChecked);
+                Assert.IsTrue(WorkspaceRail.GetShowsLabels(shell.ToolRailHost));
                 Assert.AreEqual("Show tool labels", AutomationProperties.GetName(shell.ToolLabelsToggle));
+                await shell.Run.ExecuteAsync("ToggleToolLabels");
+                await LayoutAsync();
+                double compactWidth = shell.ToolRailHost.ActualWidth;
 
                 // The view can change before any document is open; the menu item and the toggle agree.
                 Assert.IsFalse(shell.ToolRail.IsEnabled);

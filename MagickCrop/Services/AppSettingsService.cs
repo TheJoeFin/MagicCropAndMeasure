@@ -20,7 +20,7 @@ public class AppSettingsService
     public bool ShowMiniMap { get; set; } = true;
 
     /// <summary>Whether the workspace tool rail is a scrolling list of labelled tools instead of icons alone.</summary>
-    public bool ShowToolLabels { get; set; }
+    public bool ShowToolLabels { get; set; } = true;
 
     /// <summary>The stable ID of the aspect ratio selected automatically, or <see langword="null"/> to ask each time.</summary>
     public string? DefaultAspectRatioId { get; set; }
@@ -126,7 +126,7 @@ public class AppSettingsService
     {
         public bool AllowHandlesOutsideImage { get; set; } = true;
         public bool ShowMiniMap { get; set; } = true;
-        public bool ShowToolLabels { get; set; }
+        public bool ShowToolLabels { get; set; } = true;
         public string? DefaultAspectRatioId { get; set; }
         public List<AspectRatioItem>? CustomAspectRatios { get; set; }
         // Older settings files lack these; the defaults apply to them.
