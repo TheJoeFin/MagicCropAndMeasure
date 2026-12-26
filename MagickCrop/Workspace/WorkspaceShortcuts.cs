@@ -14,6 +14,7 @@ internal static class WorkspaceShortcuts
         return (modifiers, key) switch
         {
             (ModifierKeys.None, Key.Enter) => buttonFocused ? null : WorkspaceAction.ApplyTool,
+            (ModifierKeys.None, Key.F1) => WorkspaceAction.HowToGuides,
             (ModifierKeys.Control, Key.O) => WorkspaceAction.Open,
             (ModifierKeys.Control, Key.V) => WorkspaceAction.Paste,
             (ModifierKeys.Control, Key.S) => WorkspaceAction.Save,

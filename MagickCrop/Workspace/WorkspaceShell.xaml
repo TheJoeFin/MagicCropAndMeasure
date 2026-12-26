@@ -118,13 +118,17 @@
                             <MenuItem Header="Save pane layout" Icon="{ui:SymbolIcon Save24}" Command="{Binding Run}" CommandParameter="SaveLayout" />
                             <MenuItem Header="Reset workspace" Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding Run}" CommandParameter="ResetLayout" />
                         </MenuItem>
+                        <MenuItem AutomationProperties.AutomationId="HelpMenu" Header="_Help" Style="{StaticResource WorkspaceMenuHeading}">
+                            <MenuItem Header="_How-to guides" Icon="{ui:SymbolIcon BookQuestionMark24}" Command="{Binding Run}" CommandParameter="HowToGuides" InputGestureText="F1" />
+                            <MenuItem Header="_Welcome to version 2" Icon="{ui:SymbolIcon Info24}" Command="{Binding Run}" CommandParameter="V2Welcome" />
+                        </MenuItem>
                     </Menu>
                     <Border Margin="4,6" Width="1" Background="{ui:ThemeResource ControlStrokeColorDefaultBrush}" />
                     <StackPanel x:Name="QuickCommands" Orientation="Horizontal" AutomationProperties.Name="Quick actions">
                         <StackPanel.Resources>
                             <Style TargetType="ui:Button" BasedOn="{StaticResource WorkspaceShortcut}" />
                         </StackPanel.Resources>
-                        <ui:Button Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Open image or project (Ctrl+O)"
+                        <ui:Button x:Name="OpenShortcut" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Open image or project (Ctrl+O)"
                                    Command="{Binding Run}" CommandParameter="Open" />
                         <ui:Button Icon="{ui:SymbolIcon Save24}" ToolTip="Save project (Ctrl+S)"
                                    Command="{Binding Run}" CommandParameter="Save" />

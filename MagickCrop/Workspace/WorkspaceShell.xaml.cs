@@ -253,6 +253,12 @@ public partial class WorkspaceShell : FluentWindow
                     layoutCanAutosave = true;
                     Report("Default pane layout restored.");
                     break;
+                case WorkspaceAction.HowToGuides:
+                    ShowHelp();
+                    break;
+                case WorkspaceAction.V2Welcome:
+                    await ShowV2WelcomeAsync();
+                    break;
                 case WorkspaceAction.ToggleToolLabels:
                     appSettings.ShowToolLabels = !railShowsLabels;
                     appSettings.Save();
@@ -280,7 +286,8 @@ public partial class WorkspaceShell : FluentWindow
             return false;
         if (action is WorkspaceAction.Open or WorkspaceAction.Paste or WorkspaceAction.Sample
             or WorkspaceAction.Navigator or WorkspaceAction.Measurements or WorkspaceAction.Histogram
-            or WorkspaceAction.SaveLayout or WorkspaceAction.ResetLayout)
+            or WorkspaceAction.SaveLayout or WorkspaceAction.ResetLayout
+            or WorkspaceAction.HowToGuides or WorkspaceAction.V2Welcome)
             return true;
         if (action == WorkspaceAction.ToggleToolLabels)
             return railLabelsFit;
@@ -521,8 +528,10 @@ public partial class WorkspaceShell : FluentWindow
             UpdateStatus();
     }
 
+    // A narrow window drops the shortcuts that the File menu and the start screen also offer.
     private void CommandBar_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        ExportShortcut.Visibility = e.NewSize.Width < 510 ? Visibility.Collapsed : Visibility.Visible;
+        OpenShortcut.Visibility = ExportShortcut.Visibility =
+            e.NewSize.Width < 520 ? Visibility.Collapsed : Visibility.Visible;
 
     private void UpdateShell()
     {

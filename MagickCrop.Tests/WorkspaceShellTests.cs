@@ -150,6 +150,10 @@ public sealed class WorkspaceShellTests
                 Assert.IsTrue(quickButtons.All(button => button.Icon is not null && AutomationProperties.GetName(button).Length > 0));
                 AssertShortcutsFit();
                 Assert.IsFalse(shell.ExportShortcut.IsVisible, "Export should move to the File menu in a narrow window.");
+                // The narrowest width that shows every shortcut.
+                root.Width = 520;
+                await LayoutAsync();
+                AssertShortcutsFit();
                 root.Width = 800;
                 await LayoutAsync();
                 AssertShortcutsFit();
