@@ -50,6 +50,29 @@ public class AppSettingsService
     /// <summary>The export choices last confirmed, offered again next time.</summary>
     public ExportPreferences Export { get; set; } = new();
 
+    /// <summary>
+    /// Whether the version 2 welcome is still waiting to be dismissed, or <see langword="null"/> before
+    /// <see cref="DetectV1Upgrade"/> has decided.
+    /// </summary>
+    public bool? ShowV2Welcome { get; set; }
+
+    /// <summary>
+    /// Decides once whether this profile is upgrading from version 1, and remembers the answer. Version 1
+    /// left recent projects and thumbnails but no workspace folder; a new profile has neither.
+    /// </summary>
+    internal void DetectV1Upgrade()
+    {
+        if (ShowV2Welcome is not null)
+            return;
+
+        string root = Path.GetDirectoryName(_settingsPath)!;
+        bool usedVersion1 = File.Exists(Path.Combine(root, "project_index.json"))
+            || Directory.Exists(Path.Combine(root, "Projects"))
+            || Directory.Exists(Path.Combine(root, "Thumbnails"));
+        ShowV2Welcome = usedVersion1 && !Directory.Exists(Path.Combine(root, "Workspace"));
+        Save();
+    }
+
     public AppSettingsService() : this(AppProfile.DataRoot)
     {
     }
@@ -91,6 +114,7 @@ public class AppSettingsService
                 .ToList() ?? [];
             CropAfterPerspective = saved.CropAfterPerspective;
             Export = saved.Export?.Normalized() ?? new();
+            ShowV2Welcome = saved.ShowV2Welcome;
         }
         catch (Exception)
         {
@@ -112,6 +136,7 @@ public class AppSettingsService
                 RecentAspectRatioIds = RecentAspectRatioIds,
                 CropAfterPerspective = CropAfterPerspective,
                 Export = Export,
+                ShowV2Welcome = ShowV2Welcome,
             };
 
             File.WriteAllText(_settingsPath, JsonSerializer.Serialize(dto));
@@ -133,6 +158,7 @@ public class AppSettingsService
         public List<string>? RecentAspectRatioIds { get; set; }
         public bool CropAfterPerspective { get; set; } = true;
         public ExportPreferences? Export { get; set; }
+        public bool? ShowV2Welcome { get; set; }
     }
 }
 

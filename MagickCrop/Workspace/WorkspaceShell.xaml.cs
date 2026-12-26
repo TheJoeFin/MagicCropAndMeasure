@@ -105,6 +105,7 @@ public partial class WorkspaceShell : FluentWindow
         await UpdateRecentsAsync();
         CheckCameraAvailability();
         recoveryTimer.Start();
+        await OfferV2WelcomeAsync();
         await OfferRecoveryAsync();
     }
 

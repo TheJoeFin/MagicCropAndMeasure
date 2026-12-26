@@ -83,6 +83,8 @@ public partial class App : Application
         }
 
         _ = Task.Run(() => EditorDocumentSession.SweepAbandonedScratch(Path.GetTempPath(), DateTime.UtcNow));
+        // Decided before an editor exists, because editors create some of the folders version 1 used.
+        Singleton<AppSettingsService>.Instance.DetectV1Upgrade();
         var workspace = new WorkspaceShell();
         workspace.Show();
         workspaceActivation.Listen(activation => Dispatcher.InvokeAsync(() => OpenWorkspaceActivationAsync(workspace, activation)).Task.Unwrap());
