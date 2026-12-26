@@ -19,6 +19,7 @@ internal sealed class WorkspaceDockHost
 {
     private const string RightPane = "workspace-right";
     private const string Envelope = "MagickCropWorkspace";
+    private const double RightWidth = 244;
     private readonly DockingManager dock;
     private readonly ObservableCollection<WorkspaceTab> tabs = [];
     private readonly Dictionary<string, WorkspacePane> panes;
@@ -31,9 +32,9 @@ internal sealed class WorkspaceDockHost
     {
         this.dock = dock;
         WorkspaceDockSplitter.Enable(dock);
-        panes = registry.ToDictionary(pane => pane.Id, StringComparer.Ordinal);
+        Panes = registry.ToArray();
+        panes = Panes.ToDictionary(pane => pane.Id, StringComparer.Ordinal);
         Tabs = new(tabs);
-        Panes = panes.Values.ToArray();
         dock.LayoutUpdateStrategy = new Placement();
         dock.LayoutChanged += (_, _) => WatchLayout();
         dock.Layout = DefaultLayout();
@@ -312,16 +313,33 @@ internal sealed class WorkspaceDockHost
     private LayoutDocument FindDocument(WorkspaceTab tab) =>
         dock.Layout.Descendents().OfType<LayoutDocument>().Single(item => item.Content == tab);
 
-    private static LayoutRoot DefaultLayout() => new()
+    // Panes stack on the right in registry order. A pane missing from a restored layout joins the
+    // flexible one.
+    private LayoutRoot DefaultLayout()
     {
-        RootPanel = new LayoutPanel
+        var right = new LayoutAnchorablePaneGroup { Orientation = Orientation.Vertical, DockWidth = new GridLength(RightWidth) };
+        var flexible = Panes.LastOrDefault(pane => !pane.FitsContent) ?? Panes[^1];
+        foreach (var pane in Panes)
         {
-            Orientation = Orientation.Horizontal,
-            Children = { new LayoutDocumentPane(), CreateRightPane() }
+            var item = new LayoutAnchorable { Content = pane };
+            Placement.SetPane(item, pane);
+            var group = new LayoutAnchorablePane { Children = { item } };
+            if (pane == flexible)
+                group.Name = RightPane;
+            right.Children.Add(group);
         }
-    };
 
-    private static LayoutAnchorablePane CreateRightPane() => new() { Name = RightPane, DockWidth = new GridLength(244) };
+        return new LayoutRoot
+        {
+            RootPanel = new LayoutPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { new LayoutDocumentPane(), right }
+            }
+        };
+    }
+
+    private static LayoutAnchorablePane CreateRightPane() => new() { Name = RightPane, DockWidth = new GridLength(RightWidth) };
 
     private sealed class Placement : ILayoutUpdateStrategy
     {

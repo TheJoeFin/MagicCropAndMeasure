@@ -647,6 +647,7 @@ public sealed class WorkspaceShellTests
             var root = shell.Dock;
             ((Panel)root.Parent).Children.Remove(root);
             root.Theme = new AvalonDock.Themes.ArcDarkTheme();
+            root.Height = 760; // Tall enough for all three stacked panes at any display scale.
             using var source = new HwndSource(new HwndSourceParameters("Workspace pane rendering", 1180, 820)
             {
                 WindowStyle = 0
@@ -756,7 +757,7 @@ public sealed class WorkspaceShellTests
             var model = dock.Layout.RootPanel;
             model.Orientation = orientation;
             var document = model.Children.OfType<LayoutDocumentPane>().Single();
-            var pane = model.Children.OfType<LayoutAnchorablePane>().Single();
+            var pane = model.Children.OfType<LayoutAnchorablePaneGroup>().Single();
             pane.DockHeight = new GridLength(244);
             var decorator = new AdornerDecorator { Child = dock };
             using var source = new HwndSource(new HwndSourceParameters("Workspace splitter", 1180, 820) { WindowStyle = 0 });
@@ -786,7 +787,11 @@ public sealed class WorkspaceShellTests
 
                 Drag(5000, canceled: false);
                 await LayoutAsync();
-                Assert.AreEqual(columns ? pane.DockMinWidth : pane.DockMinHeight, PaneSize().Value, 0.5);
+                // A stacked column's minimum height is the sum of its panes', which AvalonDock puts on the row.
+                var column = dock.LayoutRootPanel.Children.OfType<FrameworkElement>()
+                    .Single(child => child is ILayoutControl control && control.Model == pane);
+                Assert.AreEqual(columns ? pane.DockMinWidth : dock.LayoutRootPanel.RowDefinitions[Grid.GetRow(column)].MinHeight,
+                    PaneSize().Value, 0.5);
 
                 splitter.RaiseEvent(new DragStartedEventArgs(0, 0));
                 Assert.IsNotNull(decorator.AdornerLayer.GetAdorners(splitter));
@@ -879,6 +884,15 @@ public sealed class WorkspaceShellTests
                 await LayoutAsync();
                 AssertFitted();
                 double histogram = Height("histogram"), navigator = Height("navigator"), measure = Height("measurements");
+
+                shell.DockHost.Reset();
+                await LayoutAsync();
+                var column = root.Layout.RootPanel.Children.OfType<LayoutAnchorablePaneGroup>().Single();
+                Assert.AreEqual(Orientation.Vertical, column.Orientation);
+                CollectionAssert.AreEqual(new[] { "histogram", "navigator", "measurements" },
+                    column.Descendents().OfType<LayoutAnchorable>().Select(item => item.ContentId).ToArray());
+                AssertFitted();
+                Assert.AreEqual(measure, Height("measurements"), 1);
 
                 Assert.IsTrue(measure > histogram + navigator, "The flexible pane should take the free height.");
 

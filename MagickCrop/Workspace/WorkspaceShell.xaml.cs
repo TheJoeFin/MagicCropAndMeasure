@@ -82,7 +82,7 @@ public partial class WorkspaceShell : FluentWindow
         EditorDialogs.SetHost(ShellRoot, ShellDialogHost);
         AddInputHost(this);
 
-        dockHost = new(Dock, [measurements, navigator, histogram]);
+        dockHost = new(Dock, [histogram, navigator, measurements]);
         dockHost.ActiveChanged += OnActiveChanged;
         dockHost.CloseRequested += tab => Dispatcher.InvokeAsync(() => CloseTabsAsync([tab]));
         Dock.LayoutFloatingWindowControlCreated += (_, _) => Dispatcher.InvokeAsync(BindFloatingHosts);
