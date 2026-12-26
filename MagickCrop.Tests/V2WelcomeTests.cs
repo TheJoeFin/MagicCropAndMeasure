@@ -46,6 +46,40 @@ public sealed class V2WelcomeTests
     }
 
     [TestMethod]
+    public void TheGuidesLinkClosesTheWelcomeAndOpensTheGuides()
+    {
+        WpfTestDispatcher.Run(async () =>
+        {
+            using var scratch = new TestDirectory();
+            var settings = new AppSettingsService(scratch.Root) { ShowV2Welcome = true };
+            using var storage = new WorkspaceStorage(scratch.File("Workspace"));
+            var shell = new WorkspaceShell(storage, settings);
+            try
+            {
+                shell.Show();
+                for (int attempt = 0; shell.ShellDialogHost.Content is null && attempt < 100; attempt++)
+                    await Task.Delay(50);
+                var dialog = (Wpf.Ui.Controls.ContentDialog)shell.ShellDialogHost.Content!;
+                var link = ((StackPanel)dialog.Content).Children.OfType<WrapPanel>().Single().Children
+                    .OfType<Wpf.Ui.Controls.HyperlinkButton>()
+                    .Single(button => Equals(button.Content, WorkspaceShell.V2WelcomeGuidesLink));
+                await shell.Dispatcher.InvokeAsync(shell.UpdateLayout, DispatcherPriority.ApplicationIdle);
+
+                link.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                for (int attempt = 0; shell.Help is null && attempt < 100; attempt++)
+                    await Task.Delay(50);
+
+                Assert.IsNotNull(shell.Help);
+                Assert.IsFalse(settings.ShowV2Welcome, "Following the link counts as having seen the welcome.");
+            }
+            finally
+            {
+                shell.Close();
+            }
+        });
+    }
+
+    [TestMethod]
     public void DismissingTheWelcomeIsRemembered()
     {
         WpfTestDispatcher.Run(async () =>
