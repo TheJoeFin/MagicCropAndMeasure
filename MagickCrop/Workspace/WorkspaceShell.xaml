@@ -121,6 +121,8 @@
                         <MenuItem AutomationProperties.AutomationId="HelpMenu" Header="_Help" Style="{StaticResource WorkspaceMenuHeading}">
                             <MenuItem Header="_How-to guides" Icon="{ui:SymbolIcon BookQuestionMark24}" Command="{Binding Run}" CommandParameter="HowToGuides" InputGestureText="F1" />
                             <MenuItem Header="_Welcome to version 2" Icon="{ui:SymbolIcon Info24}" Command="{Binding Run}" CommandParameter="V2Welcome" />
+                            <Separator />
+                            <MenuItem Header="_About" Command="{Binding Run}" CommandParameter="About" />
                         </MenuItem>
                     </Menu>
                     <Border Margin="4,6" Width="1" Background="{ui:ThemeResource ControlStrokeColorDefaultBrush}" />

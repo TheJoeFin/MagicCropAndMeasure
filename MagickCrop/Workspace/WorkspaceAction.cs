@@ -16,5 +16,5 @@ public enum WorkspaceAction
     CleanWhiteboard, FillHollowStrokes, ConvertToInk, WhiteboardMove,
     Fit, ActualSize, Measurements, Navigator, SaveLayout, ResetLayout,
     ResetView, ToggleAllowOutside, ApplyTool, EdgeExtension, ToggleToolLabels,
-    HowToGuides, V2Welcome
+    HowToGuides, V2Welcome, About
 }

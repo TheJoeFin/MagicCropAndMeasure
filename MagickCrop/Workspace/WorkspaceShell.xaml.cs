@@ -259,6 +259,9 @@ public partial class WorkspaceShell : FluentWindow
                 case WorkspaceAction.V2Welcome:
                     await ShowV2WelcomeAsync();
                     break;
+                case WorkspaceAction.About:
+                    new Windows.AboutWindow { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner }.ShowDialog();
+                    break;
                 case WorkspaceAction.ToggleToolLabels:
                     appSettings.ShowToolLabels = !railShowsLabels;
                     appSettings.Save();
@@ -287,7 +290,7 @@ public partial class WorkspaceShell : FluentWindow
         if (action is WorkspaceAction.Open or WorkspaceAction.Paste or WorkspaceAction.Sample
             or WorkspaceAction.Navigator or WorkspaceAction.Measurements or WorkspaceAction.Histogram
             or WorkspaceAction.SaveLayout or WorkspaceAction.ResetLayout
-            or WorkspaceAction.HowToGuides or WorkspaceAction.V2Welcome)
+            or WorkspaceAction.HowToGuides or WorkspaceAction.V2Welcome or WorkspaceAction.About)
             return true;
         if (action == WorkspaceAction.ToggleToolLabels)
             return railLabelsFit;
