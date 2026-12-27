@@ -1,13 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows10.0.20348.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.20348.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- Tests are not published AOT or trimmed, so the WinRT AOT collection rule does not apply. -->
+    <NoWarn>$(NoWarn);CsWinRT1032</NoWarn>
     <Platforms>x64;ARM64</Platforms>
     <!--
       Default to the host CPU architecture when no Platform is specified (e.g. plain

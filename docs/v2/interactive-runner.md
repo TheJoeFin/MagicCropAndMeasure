@@ -42,7 +42,7 @@ Before adapting the runner, confirm these in the guest. Each is unverified:
 
 1. **PowerShell 7.** The runner requires it. A clean Sandbox may only have Windows PowerShell
    5.1, so a portable `pwsh` may need to be pushed and installed with the scripts.
-2. **The app build.** The runner builds with the .NET 10 SDK. In the guest, use a
+2. **The app build.** The runner builds with the .NET 11 SDK. In the guest, use a
    self-contained `win-arm64` or `win-x64` publish built on the host. This needs an option to
    run against a given executable instead of building. That option has not been added yet.
 3. **WinApp UI inside the guest.** Check that `winapp ui --cli-schema` reports schema `1.0`

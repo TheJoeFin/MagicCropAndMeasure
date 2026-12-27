@@ -2,12 +2,12 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.20348.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.20348.0</TargetFramework>
     <RootNamespace>MagickCrop</RootNamespace>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
-    <!-- The WinRT XAML AOT rule does not apply to these WPF bindings. -->
-    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
+    <!-- The WinRT XAML AOT rule does not apply to these WPF bindings, and the app is not published AOT or trimmed. -->
+    <NoWarn>$(NoWarn);MVVMTK0045;CsWinRT1032</NoWarn>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Iconv3.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -49,19 +49,19 @@
     <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" GeneratePathProperty="true" />
     <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.1.0" />
     <PackageReference Include="Dirkster.AvalonDock.Themes.Arc" Version="5.1.0" />
-    <PackageReference Include="Emgu.CV" Version="5.0.0.6584" />
-    <PackageReference Include="Emgu.CV.runtime.windows" Version="5.0.0.6584" />
+    <PackageReference Include="Emgu.CV" Version="5.1.0.6721" />
+    <PackageReference Include="Emgu.CV.runtime.windows" Version="5.1.0.6721" />
     <!--
       Native-only dependencies of Emgu.CV.runtime.windows that NuGet reports as .NET Framework
       packages. Referenced directly only to silence NU1701 for them; keep the versions in step.
     -->
-    <PackageReference Include="Emgu.runtime.windows.msvc.rt.arm64" Version="19.51.36257" NoWarn="NU1701" />
-    <PackageReference Include="Emgu.runtime.windows.msvc.rt.x64" Version="19.51.36257" NoWarn="NU1701" />
-    <PackageReference Include="Emgu.runtime.windows.msvc.rt.x86" Version="19.51.36257" NoWarn="NU1701" />
-    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.0" />
-    <PackageReference Include="Magick.NET.SystemDrawing" Version="9.0.1" />
-    <PackageReference Include="Magick.NET.SystemWindowsMedia" Version="9.0.1" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="Emgu.runtime.windows.msvc.rt.arm64" Version="19.52.37029" NoWarn="NU1701" />
+    <PackageReference Include="Emgu.runtime.windows.msvc.rt.x64" Version="19.52.37029" NoWarn="NU1701" />
+    <PackageReference Include="Emgu.runtime.windows.msvc.rt.x86" Version="19.52.37029" NoWarn="NU1701" />
+    <PackageReference Include="Magick.NET-Q16-AnyCPU" Version="15.1.2" />
+    <PackageReference Include="Magick.NET.SystemDrawing" Version="9.0.3" />
+    <PackageReference Include="Magick.NET.SystemWindowsMedia" Version="9.0.3" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 

@@ -14,7 +14,7 @@ dotnet test .\MagickCrop.Tests\MagickCrop.Tests.csproj -c Release -p:Platform=x6
 dotnet publish .\MagickCrop\MagickCrop.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained -o .\bld\x64\MagickCrop-Self-Contained
 ```
 
-Use `-p:Platform=ARM64` and `-r win-arm64` on Windows ARM64. The app and MSTest projects target .NET 10 for Windows. WPF component tests use `WpfTestDispatcher` and, where required, a hidden `HwndSource`; the v1 fixtures are copied beside the test output. Desktop and installed-build checks are separate: see [v2 desktop test plan](docs/v2/review-fixes-test-plan.md). The MSIX packaging project (`MagickCrop-Package\MagickCrop-Package.wapproj`) requires Visual Studio packaging tools.
+Use `-p:Platform=ARM64` and `-r win-arm64` on Windows ARM64. The app and MSTest projects target .NET 11 for Windows. WPF component tests use `WpfTestDispatcher` and, where required, a hidden `HwndSource`; the v1 fixtures are copied beside the test output. Desktop and installed-build checks are separate: see [v2 desktop test plan](docs/v2/review-fixes-test-plan.md). The MSIX packaging project (`MagickCrop-Package\MagickCrop-Package.wapproj`) requires Visual Studio packaging tools.
 
 ## Architecture
 
